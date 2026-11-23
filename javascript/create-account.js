@@ -287,3 +287,69 @@ resendBtn.addEventListener("click", async function () {
     resetButton(resendBtn, "Resend Code");
   }
 });
+
+
+(() => {
+  let audioCtx;
+
+  function getAudioContext() {
+    if (!audioCtx) {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (AudioContextClass) {
+        audioCtx = new AudioContextClass();
+      }
+    }
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume().catch(() => {});
+    }
+    return audioCtx;
+  }
+
+  function playClickSound(type = "button") {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+
+    if (type === "key") {
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(240, now + 0.035);
+      gain.gain.setValueAtTime(0.06, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.04);
+      return;
+    }
+
+    // Crisp 3D liquid-pop button click
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(680, now);
+    osc.frequency.exponentialRampToValueAtTime(190, now + 0.075);
+
+    gain.gain.setValueAtTime(0.18, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.085);
+  }
+
+  document.addEventListener("pointerdown", (e) => {
+    const btn = e.target.closest("button, .btn, a[role='button']");
+    if (btn && !btn.disabled) {
+      playClickSound("button");
+    }
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.target.matches("input, select") && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      playClickSound("key");
+    }
+  });
+})();

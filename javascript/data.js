@@ -63,6 +63,121 @@ function setLoading(isLoading) {
     : "Buy data";
 }
 
+function speakTransactionSuccess(phrase = "Transaction successful") {
+  try {
+    if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
+      return;
+    }
+
+    window.speechSynthesis.cancel();
+
+    const utterance = new SpeechSynthesisUtterance(phrase);
+    utterance.lang = "en-NG";
+    utterance.rate = 0.98;
+    utterance.pitch = 1.04;
+    utterance.volume = 1;
+
+    const voices = window.speechSynthesis.getVoices() || [];
+    const preferredVoice =
+      voices.find((v) => /en-NG|en-GB|en-US/i.test(v.lang) && /natural|neural|google|samantha|aria|zira|daniel/i.test(v.name)) ||
+      voices.find((v) => /^en/i.test(v.lang)) ||
+      null;
+
+    if (preferredVoice) {
+      utterance.voice = preferredVoice;
+      utterance.lang = preferredVoice.lang;
+    }
+
+    window.speechSynthesis.speak(utterance);
+  } catch (speechError) {
+    console.warn("Voice announcement skipped:", speechError);
+  }
+}
+
+if ("speechSynthesis" in window) {
+  window.speechSynthesis.getVoices();
+  window.speechSynthesis.onvoiceschanged = () => {
+    window.speechSynthesis.getVoices();
+  };
+}
+
+function formatReceiptTimestamp(date = new Date()) {
+  const pad = (n) => String(n).padStart(2, "0");
+  const month = pad(date.getMonth() + 1);
+  const day = pad(date.getDate());
+  const year = date.getFullYear();
+  let hours = date.getHours();
+  const minutes = pad(date.getMinutes());
+  const seconds = pad(date.getSeconds());
+  const ampm = hours >= 12 ? "PM" : "AM";
+  hours = hours % 12 || 12;
+  return `${month}/${day}/${year}, ${pad(hours)}:${minutes}:${seconds} ${ampm}`;
+}
+
+function buildProviderRef(network, result = {}) {
+  if (result.providerRef || result.provider_ref || result.reference) {
+    return String(result.providerRef || result.provider_ref || result.reference);
+  }
+  const prefix = String(network || "data").toLowerCase();
+  const suffix = Math.floor(100 + Math.random() * 900);
+  return `pr_${prefix}_${Date.now()}_${suffix}`;
+}
+
+function buildTransactionId(result = {}) {
+  if (result.transactionId || result.transaction_id || result.id) {
+    return String(result.transactionId || result.transaction_id || result.id);
+  }
+  if (window.crypto && typeof window.crypto.randomUUID === "function") {
+    return window.crypto.randomUUID();
+  }
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === "x" ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
+function renderReceiptView({ phone, network, plan, result }) {
+  const packageName = String(result.bundle || plan.name || "Data Bundle").trim();
+  const validity = String(result.validity || plan.validity || plan.data_type || "Standard").trim();
+  const faceAmountNum = Number(plan.price ?? result.chargedAmount ?? 0);
+  const chargedAmountNum = Number(result.chargedAmount ?? plan.price ?? 0);
+
+  const formattedFace = formatCurrency(faceAmountNum);
+  const formattedCharged = formatCurrency(chargedAmountNum);
+  const timestamp = formatReceiptTimestamp();
+  const providerRef = buildProviderRef(network, result);
+  const transactionId = buildTransactionId(result);
+
+  const amountEl = document.getElementById("receiptAmount");
+  const timestampEl = document.getElementById("receiptTimestamp");
+  const bannerTextEl = document.getElementById("receiptBannerText");
+  const typeEl = document.getElementById("receiptType");
+  const networkEl = document.getElementById("receiptNetwork");
+  const phoneEl = document.getElementById("receiptPhone");
+  const pkgEl = document.getElementById("receiptPackage");
+  const validityEl = document.getElementById("receiptValidity");
+  const faceEl = document.getElementById("receiptFaceAmount");
+  const chargedEl = document.getElementById("receiptChargedAmount");
+  const refEl = document.getElementById("receiptProviderRef");
+  const txIdEl = document.getElementById("receiptTransactionId");
+
+  if (amountEl) amountEl.textContent = formattedCharged;
+  if (timestampEl) timestampEl.textContent = timestamp;
+  if (bannerTextEl) {
+    bannerTextEl.innerHTML = `Your transaction was successful! You purchased <strong>${network} ${packageName}</strong> for <strong>${phone}</strong> at <strong>${formattedCharged}</strong>.`;
+  }
+  if (typeEl) typeEl.textContent = "Data Purchase";
+  if (networkEl) networkEl.textContent = network;
+  if (phoneEl) phoneEl.textContent = phone;
+  if (pkgEl) pkgEl.textContent = packageName;
+  if (validityEl) validityEl.textContent = validity;
+  if (faceEl) faceEl.textContent = formattedFace;
+  if (chargedEl) chargedEl.textContent = formattedCharged;
+  if (refEl) refEl.textContent = providerRef;
+  if (txIdEl) txIdEl.textContent = transactionId;
+}
+
 function planSizeInMb(plan) {
   const name = String(plan.name || "").toLowerCase();
   const gbMatch = name.match(/(\d+(?:\.\d+)?)\s*(?:gb|gig)\b/);
@@ -79,6 +194,7 @@ function planGroup(plan) {
 }
 
 function isHiddenPlan(plan, network) {
+  if (network === "GLO") return false;
   if (network !== "AIRTEL") return false;
 
   const text = `${plan.name || ""} ${plan.data_type || ""} ${plan.validity || ""}`.toLowerCase();
@@ -93,10 +209,14 @@ function hasDuration(text, count, unit) {
   return new RegExp(`\\b${count}\\s*${units}\\b`).test(text);
 }
 
+function isSocialOrSpecialPlan(text) {
+  return /\b(social|whatsapp|whats\s*app|facebook|instagram|tiktok|youtube|telegram|twitter|threads|snapchat|messenger|glotv|my-?g|hours?)\b/.test(text);
+}
+
 function planCategory(plan) {
   const text = `${plan.name || ""} ${plan.data_type || ""} ${plan.validity || ""}`.toLowerCase();
-  if (/\b(tv|dstv|gotv|startimes|showmax)\b/.test(text)) return "tv";
-  if (/\b(social|whatsapp|whats\s*app|facebook|instagram|tiktok|youtube|telegram|twitter|snapchat|messenger)\b/.test(text)) return "social";
+  if (/\b(tv|dstv|gotv|startimes|showmax)\b/.test(text) && !/\b(whatsapp|facebook|tiktok|youtube|instagram|twitter|threads|snapchat|telegram)\b/.test(text)) return "tv";
+  if (/\b(social|whatsapp|whats\s*app|facebook|instagram|tiktok|youtube|telegram|twitter|threads|snapchat|messenger|glotv|my-?g)\b/.test(text)) return "social";
   if (/\b(unlimited|uncapped)\b/.test(text)) return "unlimited";
   if (planSizeInMb(plan) >= 100 * 1024) return "mega";
   if (/\b(weekend|saturday|sunday)\b/.test(text)) return "weekend";
@@ -114,8 +234,34 @@ function featuredPlanRank(plan, network) {
   const isGifting = /gift/.test(validity);
   const isAwoof = /awoof/.test(validity);
   const isSme = /\bsme\b/.test(validity);
-  const isSize = (mb) => Math.abs(size - mb) <= 16;
+  const isSize = (mb) => Math.abs(size - mb) <= 20;
   const isGb = (gb) => isSize(gb * 1024);
+
+  if (network === "GLO") {
+    if (isSocialOrSpecialPlan(validity)) return Number.POSITIVE_INFINITY;
+
+    // 1. Glo 2.5GB - 1 days
+    if (isGb(2.5) && hasDuration(validity, 1, "day")) return 0;
+    // 2. Glo 1GB - 1 days
+    if (isGb(1) && hasDuration(validity, 1, "day")) return 1;
+    // 3. Glo 2.5GB - 2 days
+    if (isGb(2.5) && hasDuration(validity, 2, "day")) return 2;
+    // 4. Glo 1.5GB - 1 days
+    if (isGb(1.5) && hasDuration(validity, 1, "day")) return 3;
+    // 5. Glo 350 MB
+    if (isSize(350)) return 4;
+    // 6. Glo 500mb - 1 days
+    if (isSize(500) && hasDuration(validity, 1, "day")) return 5;
+    // 7. Glo 875 MB - 2 days
+    if (isSize(875) && hasDuration(validity, 2, "day")) return 6;
+    // 8. Glo 3.55GB incl. 2GB Night - 2 days
+    if ((isGb(3.55) || /3\.55\s*gb/.test(text)) && hasDuration(validity, 2, "day")) return 7;
+    // 9. Glo 6GB - 1 days
+    if (isGb(6) && hasDuration(validity, 1, "day")) return 8;
+    // 10. Glo 10GB - 7 days
+    if (isGb(10) && (hasDuration(validity, 7, "day") || /\bweekly\b/.test(validity))) return 9;
+    return Number.POSITIVE_INFINITY;
+  }
 
   if (network === "MTN") {
     if (isGb(2) && hasDuration(validity, 1, "day") && isGifting) return 0;
@@ -149,21 +295,60 @@ function displayPlanRank(plan, network) {
   return 100 + planGroup(plan);
 }
 
+function deduplicatePlans(plans) {
+  const seen = new Set();
+  return plans.filter((plan) => {
+    const key = [
+      String(plan.name || "").trim().toLowerCase().replace(/\s+/g, " "),
+      Number(plan.price || 0).toFixed(2),
+      String(plan.validity || "").trim().toLowerCase(),
+      String(plan.data_type || "").trim().toLowerCase(),
+    ].join("|");
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 function renderPlans(plans = currentPlans, network = currentNetwork) {
-  currentPlans = plans
+  const filteredSorted = plans
     .filter((plan) => !isHiddenPlan(plan, network))
     .filter((plan) => String(plan.data_type || "").toLowerCase() !== "corporate")
     .sort((left, right) => {
-    const displayDifference = displayPlanRank(left, network) - displayPlanRank(right, network);
-    if (displayDifference !== 0) return displayDifference;
-    const sizeDifference = planSizeInMb(left) - planSizeInMb(right);
-    if (sizeDifference !== 0) return sizeDifference;
-    return String(left.name || "").localeCompare(String(right.name || ""));
-  });
+      if (selectedCategory === "hot") {
+        const displayDifference = displayPlanRank(left, network) - displayPlanRank(right, network);
+        if (displayDifference !== 0) return displayDifference;
+      }
+      const sizeDifference = planSizeInMb(left) - planSizeInMb(right);
+      if (sizeDifference !== 0) return sizeDifference;
+      const priceDifference = Number(left.price || 0) - Number(right.price || 0);
+      if (priceDifference !== 0) return priceDifference;
+      return String(left.name || "").localeCompare(String(right.name || ""));
+    });
+
+  currentPlans = deduplicatePlans(filteredSorted);
+
   const query = planSearch.value.trim().toLowerCase();
-  const categorizedPlans = selectedCategory === "hot"
-    ? currentPlans.filter((plan) => Number.isFinite(featuredPlanRank(plan, network)))
-    : currentPlans.filter((plan) => planCategory(plan) === selectedCategory);
+  let categorizedPlans;
+
+  if (selectedCategory === "hot") {
+    const hotCandidates = currentPlans.filter((plan) => Number.isFinite(featuredPlanRank(plan, network)));
+    if (network === "GLO") {
+      // Keep only 1 plan per Hot slot so duplicate sizes/variants do not repeat
+      const seenSlots = new Set();
+      categorizedPlans = hotCandidates.filter((plan) => {
+        const slot = featuredPlanRank(plan, network);
+        if (seenSlots.has(slot)) return false;
+        seenSlots.add(slot);
+        return true;
+      });
+    } else {
+      categorizedPlans = hotCandidates;
+    }
+  } else {
+    categorizedPlans = currentPlans.filter((plan) => planCategory(plan) === selectedCategory);
+  }
+
   visiblePlans = categorizedPlans.filter((plan) => {
     const text = `${plan.name} ${plan.validity || ""} ${plan.data_type || ""}`.toLowerCase();
     return !query || text.includes(query);
@@ -199,7 +384,7 @@ async function loadPlans(network) {
     planCount.textContent = "";
     bundleGrid.innerHTML = `
       <div class="plans-empty" role="status">
-        <span class="plans-empty-icon" aria-hidden="true">&#128241;</span>
+        <span class="plans-empty-icon" aria-hidden="true">📱</span>
         <strong>Enter a phone number</strong>
         <small>Available data plans will appear here.</small>
       </div>`;
@@ -390,9 +575,20 @@ form.addEventListener("submit", async (event) => {
 
     currentBalance = Number(result.newBalance);
     balanceEl.textContent = formatCurrency(currentBalance);
-    successDetails.textContent = `${result.bundle || selectedPlan.name} was sent successfully to ${phone}. You paid ${formatCurrency(result.chargedAmount)}. Your updated balance is ${formatCurrency(currentBalance)}.`;
+    if (successDetails) {
+      successDetails.textContent = `${result.bundle || selectedPlan.name} was sent successfully to ${phone}. You paid ${formatCurrency(result.chargedAmount)}. Your updated balance is ${formatCurrency(currentBalance)}.`;
+    }
+
+    renderReceiptView({
+      phone,
+      network: selectedNetwork,
+      plan: selectedPlan,
+      result,
+    });
+
     form.classList.add("hidden");
     successPanel.classList.remove("hidden");
+    speakTransactionSuccess("Transaction successful");
   } catch (error) {
     console.error("Data purchase error:", error);
     setMessage(error.message || "Data purchase failed.", true);
@@ -402,12 +598,12 @@ form.addEventListener("submit", async (event) => {
 });
 
 successOkButton.addEventListener("click", () => {
-  window.location.href = "dashboard.html";
+  window.print();
 });
 
 bundleGrid.innerHTML = `
   <div class="plans-empty" role="status">
-    <span class="plans-empty-icon" aria-hidden="true">&#128241;</span>
+    <span class="plans-empty-icon" aria-hidden="true">📱</span>
     <strong>Enter a phone number</strong>
     <small>Available data plans will appear here.</small>
   </div>`;

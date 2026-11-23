@@ -68,13 +68,75 @@
         <button id="buyDataBtn" type="submit" class="buy-button">Buy data</button>
       </form>
 
-      <!-- Success -->
-      <div id="successPanel" class="success-panel hidden">
-        <div class="success-icon">&#10003;</div>
-        <p class="success-label">Transaction complete</p>
-        <h2>Data purchase successful</h2>
-        <p id="successDetails"></p>
-        <button id="successOkButton" class="success-ok" type="button">OK</button>
+      <!-- Success Receipt Container -->
+      <div id="successPanel" class="success-panel hidden" role="region" aria-label="Transaction receipt">
+        <div class="success-icon" aria-hidden="true">✓</div>
+        <p class="success-label">TRANSACTION SUCCESSFUL</p>
+        <h2 id="receiptAmount">₦0.00</h2>
+        <p id="receiptTimestamp" class="receipt-timestamp"></p>
+
+        <div id="receiptBanner" class="receipt-banner" role="status">
+          <span class="receipt-banner-badge" aria-hidden="true">i</span>
+          <span id="receiptBannerText">Your transaction was successful!</span>
+        </div>
+
+        <hr class="receipt-divider">
+
+        <div class="receipt-rows">
+          <div class="receipt-row">
+            <span>Transaction Type</span>
+            <strong id="receiptType">Data Purchase</strong>
+          </div>
+          <div class="receipt-row">
+            <span>Network Provider</span>
+            <strong id="receiptNetwork">—</strong>
+          </div>
+          <div class="receipt-row">
+            <span>Recipient Phone</span>
+            <strong id="receiptPhone">—</strong>
+          </div>
+          <div class="receipt-row">
+            <span>Package Purchased</span>
+            <strong id="receiptPackage">—</strong>
+          </div>
+          <div class="receipt-row">
+            <span>Plan Validity</span>
+            <strong id="receiptValidity">—</strong>
+          </div>
+          <div class="receipt-row">
+            <span>Face Amount</span>
+            <strong id="receiptFaceAmount">₦0.00</strong>
+          </div>
+          <div class="receipt-row">
+            <span>Amount Charged</span>
+            <strong id="receiptChargedAmount" class="charged-highlight">₦0.00</strong>
+          </div>
+          <div class="receipt-row">
+            <span>Provider Ref:</span>
+            <button type="button" id="receiptCopyRefBtn" class="receipt-ref-pill" title="Copy Provider Ref">
+              <span id="receiptProviderRef">—</span>
+              <span aria-hidden="true">⎘</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="receipt-row">
+          <span>Transaction ID:</span>
+        </div>
+        <p id="receiptTransactionId" class="receipt-tx-id">—</p>
+
+        <p id="successDetails" class="hidden"></p>
+
+        <div class="receipt-security-note">
+          <span aria-hidden="true">🛡</span>
+          <span>OFFICIAL SECURE ELECTRONIC PAYMENT RECEIPT</span>
+        </div>
+        <p class="receipt-brand-footer">Pesky Recharge</p>
+
+        <button id="successOkButton" class="success-ok" type="button">
+          <span aria-hidden="true">⇩</span>
+          <span>Save / Print Receipt</span>
+        </button>
       </div>
     </section>
   </main>

@@ -1,13 +1,15 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-   <meta charset="UTF-8">
+  <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Purchase Airtime PINs</title>
+  <title>Purchase Airtime PINs - PESKY RECHARGE</title>
   <link rel="stylesheet" href="css/purchase.css">
 </head>
 <body>
   <div class="container">
+    <a class="back-link" href="dashboard.html">← Back to dashboard</a>
+    <p class="eyebrow">PESKY RECHARGE</p>
     <h1>💳 Buy Airtime PINs</h1>
 
     <div class="balance-box">
@@ -40,17 +42,93 @@
       <button type="submit" id="purchaseBtn">Purchase PINs</button>
     </form>
 
-    <div id="message"></div>
+    <div id="message" role="status" aria-live="polite"></div>
+
+    <!-- Professional Receipt Container -->
+    <section id="successPanel" class="success-panel hidden" role="region" aria-label="Recharge PIN transaction receipt">
+      <div class="success-icon" aria-hidden="true">✓</div>
+      <p class="success-label">TRANSACTION SUCCESSFUL</p>
+      <h2 id="receiptAmount">₦0.00</h2>
+      <p id="receiptTimestamp" class="receipt-timestamp"></p>
+
+      <div id="receiptBanner" class="receipt-banner" role="status">
+        <span class="receipt-banner-badge" aria-hidden="true">i</span>
+        <span id="receiptBannerText">Your recharge PIN transaction was successful!</span>
+      </div>
+
+      <hr class="receipt-divider">
+
+      <div class="receipt-rows">
+        <div class="receipt-row">
+          <span>Transaction Type</span>
+          <strong id="receiptType">Recharge Card PINs</strong>
+        </div>
+        <div class="receipt-row">
+          <span>Network Provider</span>
+          <strong id="receiptNetwork">—</strong>
+        </div>
+        <div class="receipt-row">
+          <span>PIN Denomination</span>
+          <strong id="receiptDenomination">₦0.00</strong>
+        </div>
+        <div class="receipt-row">
+          <span>Quantity</span>
+          <strong id="receiptQuantity">0 PIN(s)</strong>
+        </div>
+        <div class="receipt-row">
+          <span>Package Purchased</span>
+          <strong id="receiptPackage">—</strong>
+        </div>
+        <div class="receipt-row">
+          <span>Face Amount</span>
+          <strong id="receiptFaceAmount">₦0.00</strong>
+        </div>
+        <div class="receipt-row">
+          <span>Amount Charged</span>
+          <strong id="receiptChargedAmount" class="charged-highlight">₦0.00</strong>
+        </div>
+        <div class="receipt-row">
+          <span>Provider Ref:</span>
+          <button type="button" id="receiptCopyRefBtn" class="receipt-ref-pill" title="Copy Provider Ref">
+            <span id="receiptProviderRef">—</span>
+            <span aria-hidden="true">⎘</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="receiptPinsWrap" class="receipt-pins-wrap hidden">
+        <span class="receipt-pins-title">Generated PINs</span>
+        <div id="receiptPinsList" class="receipt-pins-list"></div>
+      </div>
+
+      <div class="receipt-row">
+        <span>Transaction ID:</span>
+      </div>
+      <p id="receiptTransactionId" class="receipt-tx-id">—</p>
+
+      <div class="receipt-security-note">
+        <span aria-hidden="true">🛡</span>
+        <span>OFFICIAL SECURE ELECTRONIC PAYMENT RECEIPT</span>
+      </div>
+      <p class="receipt-brand-footer">Pesky Recharge</p>
+
+      <button id="successOkButton" class="success-ok" type="button">
+        <span aria-hidden="true">⇩</span>
+        <span>Save / Print Receipt</span>
+      </button>
+    </section>
+
     <div id="depositRedirect" class="hidden">
       <p>Insufficient balance. Please deposit to continue.</p>
       <a href="deposit.html" class="deposit-btn">Deposit Now</a>
     </div>
   </div>
 
-  <!--  Load Supabase SDK first -->
+  <!-- Load Supabase SDK first -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="javascript/notifications.js"></script>
-  <!--  Then load your purchase logic -->
+  <!-- Then load your purchase logic -->
   <script src="javascript/purchase.js"></script>
+  
 </body>
 </html>
