@@ -1,4 +1,4 @@
-//  Redirect when clicking mini balance (top bar)
+// Redirect when clicking mini balance (top bar)
 const balanceMini = document.getElementById("balanceMini");
 if (balanceMini) {
   balanceMini.addEventListener("click", () => {
@@ -6,7 +6,7 @@ if (balanceMini) {
   });
 }
 
-//  Supabase setup
+// Supabase setup
 const supabaseUrl = "https://beyykzogvaemjvecbzkf.supabase.co";
 const supabaseKey = "sb_publishable_JDxS16gwlyg9SxF0T2owYg_KKZqE9Gy";
 const supabaseClient = window.supabase.createClient(supabaseUrl, supabaseKey);
@@ -30,19 +30,22 @@ function markDashboardGreetingPlayed() {
   }
 }
 
-//  Speak helper using Web Speech API
+// Speak helper using Web Speech API
 function speak(text) {
+  if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
+    return;
+  }
+  window.speechSynthesis.cancel();
   const msg = new SpeechSynthesisUtterance(text);
-  msg.lang = "en-US";   // language/accent
-  msg.pitch = 1;        // normal pitch
-  msg.rate = 1;         // normal speed
+  msg.lang = "en-US";
+  msg.pitch = 1;
+  msg.rate = 0.96;
   window.speechSynthesis.speak(msg);
 }
 
 let currentDashboardUser = null;
 let dashboardBalance = 0;
 
-// Same authenticated account and balance flow used by deposit.js
 async function getDashboardUser() {
   try {
     const { data, error } = await supabaseClient.auth.getSession();
@@ -68,9 +71,11 @@ async function getDashboardUser() {
 }
 
 async function loadDashboardProfileName() {
+  if (!currentDashboardUser) return;
+
   const { data, error } = await supabaseClient
     .from("customers")
-    .select("first_name, other_name")
+    .select("surname, other_name")
     .eq("auth_id", currentDashboardUser.id)
     .single();
 
@@ -80,14 +85,19 @@ async function loadDashboardProfileName() {
   }
 
   const dashboardUserNameEl = document.getElementById("dashboardUserName");
-  const firstName = String(data.first_name || "").trim();
+  const surname = String(data.surname || "").trim();
   const otherName = String(data.other_name || "").trim();
-  const displayName = `${firstName} ${otherName}`.trim()
-    || currentDashboardUser.user_metadata?.full_name
-    || "Friend";
+  const displayName = `${surname} ${otherName}`.trim();
 
-  if (dashboardUserNameEl) {
-    dashboardUserNameEl.textContent = displayName.toUpperCase();
+  if (displayName) {
+    if (dashboardUserNameEl) {
+      dashboardUserNameEl.textContent = displayName.toUpperCase();
+    }
+
+    if (!hasDashboardGreetingAlreadyPlayed()) {
+      speak(`Welcome back. ${displayName.toLowerCase()}`);
+      markDashboardGreetingPlayed();
+    }
   }
 }
 
@@ -125,20 +135,17 @@ function updateDashboardBalance() {
   if (balanceEl) balanceEl.textContent = formattedBalance;
 }
 
-//  Load balance and user info for dashboard
 async function loadDashboardData() {
   await loadDashboardAccount();
 }
 
-//  Initialize data load
 loadDashboardData();
 setInterval(loadDashboardData, 10000);
 
-//  Drawer behavior is initialized by the page-level handler in dashboard.html.
+// Drawer behavior is initialized by the page-level handler in dashboard.html.
 const menuToggle = document.getElementById("menuToggle");
 const drawer = document.getElementById("drawer");
 
-//  Close drawer when clicking outside
 document.addEventListener("click", (event) => {
   if (drawer && drawer.classList.contains("open")) {
     const isClickInside = drawer.contains(event.target) || (menuToggle && menuToggle.contains(event.target));
@@ -149,7 +156,7 @@ document.addEventListener("click", (event) => {
   }
 });
 
-//  Logout button logic
+// Logout button logic
 const logoutBtn = document.getElementById("logoutBtn");
 if (logoutBtn) {
   logoutBtn.addEventListener("click", async () => {
@@ -164,7 +171,7 @@ if (logoutBtn) {
   });
 }
 
-//  Hero slider logic
+// Hero slider logic
 const slides = document.querySelectorAll(".hero-slider .slide");
 let currentSlide = 0;
 
@@ -180,10 +187,7 @@ function nextSlide() {
   showSlide(currentSlide);
 }
 
-// Change slide every 4 seconds
 setInterval(nextSlide, 4000);
-
-
 
 // ====================================================
 // 1. REGISTER SERVICE WORKER & REQUEST PERMISSION
@@ -277,7 +281,6 @@ function listenForNewNotifications() {
       { event: "INSERT", schema: "public", table: "notifications" },
       (payload) => {
         const newNotif = payload.new;
-        // Post directly to phone status bar / lock screen
         showStatusBarAlert(newNotif.title, newNotif.message);
         updateNotificationCount();
       }
@@ -291,14 +294,11 @@ window.addEventListener("storage", (event) => {
   }
 });
 
-// Initialize on Dashboard Load
 document.addEventListener("DOMContentLoaded", () => {
   requestNotificationPermissionOnLogin();
   listenForNewNotifications();
   updateNotificationCount();
 });
-
-
 
 // ============================================
 // PWA INSTALL BANNER CONTROLLER (WITH SKIP/DISMISS)
@@ -309,19 +309,16 @@ const pwaBanner = document.getElementById("pwaBannerContainer");
 const installBtn = document.getElementById("pwaInstallBtn");
 const closeBtn = document.getElementById("pwaCloseBtn");
 
-// Check if running inside installed standalone PWA
 const isInstalled = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone;
 
 if (pwaBanner && isInstalled) {
   pwaBanner.style.display = "none";
 }
 
-// 1. Listen for browser PWA prompt event
 window.addEventListener("beforeinstallprompt", (e) => {
   e.preventDefault();
   deferredPrompt = e;
 
-  // Don't show if already installed OR if user clicked Skip previously
   const userSkipped = localStorage.getItem("pwaBannerSkipped");
 
   if (pwaBanner && !isInstalled && !userSkipped) {
@@ -329,7 +326,6 @@ window.addEventListener("beforeinstallprompt", (e) => {
   }
 });
 
-// 2. Handle Install Button Click
 if (installBtn) {
   installBtn.addEventListener("click", async () => {
     if (!deferredPrompt) {
@@ -337,7 +333,6 @@ if (installBtn) {
       return;
     }
 
-    // Show native browser install prompt
     deferredPrompt.prompt();
 
     const { outcome } = await deferredPrompt.userChoice;
@@ -345,25 +340,21 @@ if (installBtn) {
 
     deferredPrompt = null;
 
-    // Hide banner on completion
     if (pwaBanner) {
       pwaBanner.style.display = "none";
     }
   });
 }
 
-// 3. Handle Skip / Dismiss Click
 if (closeBtn) {
   closeBtn.addEventListener("click", () => {
     if (pwaBanner) {
       pwaBanner.style.display = "none";
-      // Remember that the user skipped it so it won't keep annoying them
       localStorage.setItem("pwaBannerSkipped", "true");
     }
   });
 }
 
-// 4. Automatically hide if app is installed
 window.addEventListener("appinstalled", () => {
   console.log("App was successfully installed!");
   if (pwaBanner) {
