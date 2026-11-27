@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Block / Unblock Users — Pesky Recharge Admin</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <link rel="stylesheet" href="css/block-user.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <!-- Auth Gate (Shown until signed in via Supabase Auth) -->
+  <section id="authGateSection" class="auth-gate" aria-label="Admin Authentication">
+    <div class="auth-card">
+      <div class="auth-badge">
+        <i class="fa-solid fa-lock"></i>
+      </div>
+      <h1 class="auth-title">Admin Sign In Required</h1>
+      <p class="auth-subtitle">
+        Sign in with the email and password created in <strong>Supabase Authentication</strong> to access User Block Control.
+      </p>
+
+      <form id="adminLoginForm" class="auth-form" autocomplete="on">
+        <div class="auth-field">
+          <label for="adminEmailInput">Email Address</label>
+          <input
+            id="adminEmailInput"
+            type="email"
+            required
+            placeholder="admin@example.com"
+            autocomplete="username"
+          />
+        </div>
+
+        <div class="auth-field">
+          <label for="adminPasswordInput">Password</label>
+          <input
+            id="adminPasswordInput"
+            type="password"
+            required
+            placeholder="Enter your password"
+            autocomplete="current-password"
+          />
+        </div>
+
+        <p id="authErrorMsg" class="auth-error hidden" role="alert"></p>
+
+        <button id="adminLoginBtn" class="btn btn-primary auth-submit" type="submit">
+          <i class="fa-solid fa-right-to-bracket"></i>
+          <span>Sign In to Continue</span>
+        </button>
+      </form>
+    </div>
+  </section>
+
+  <!-- Protected Admin Workspace (Hidden until authenticated) -->
+  <div id="adminShell" class="admin-shell hidden">
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand-badge">
+          <i class="fa-solid fa-shield-halved"></i>
+        </div>
+        <div>
+          <h1 class="page-title">User Access \u0026 Block Control</h1>
+          <p class="page-subtitle">
+            Signed in as <strong id="loggedInAdminEmail">Admin</strong> \u2022 Switch <strong>Left = Blocked</strong> \u2022 Switch <strong>Right = Unblocked</strong>
+          </p>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <button id="refreshDataBtn" class="btn btn-secondary" type="button" title="Refresh Customers">
+          <i class="fa-solid fa-rotate-right"></i>
+          <span>Refresh</span>
+        </button>
+        <a href="users.html" class="btn btn-ghost">
+          <i class="fa-solid fa-users"></i>
+          <span>All Users</span>
+        </a>
+        <button id="logoutBtn" class="btn btn-danger btn-sm" type="button" title="Sign Out">
+          <i class="fa-solid fa-right-from-bracket"></i>
+          <span>Sign Out</span>
+        </button>
+      </div>
+    </header>
+
+    <section class="metrics-grid" aria-label="User Access Metrics">
+      <article class="metric-card">
+        <div class="metric-label">Total Customers</div>
+        <div id="metricTotalUsers" class="metric-value">0</div>
+        <div class="metric-hint">Synced from <code>customers</code></div>
+      </article>
+
+      <article class="metric-card metric-card--success">
+        <div class="metric-label">Unblocked (Active)</div>
+        <div id="metricActiveUsers" class="metric-value">0</div>
+        <div class="metric-hint">Switch position: <strong>Right</strong></div>
+      </article>
+
+      <article class="metric-card metric-card--danger">
+        <div class="metric-label">Blocked (Suspended)</div>
+        <div id="metricSuspendedUsers" class="metric-value">0</div>
+        <div class="metric-hint">Switch position: <strong>Left</strong></div>
+      </article>
+
+      <article class="metric-card">
+        <div class="metric-label">Total Wallet Balance</div>
+        <div id="metricTotalBalance" class="metric-value">₦0.00</div>
+        <div class="metric-hint">Across all customer wallets</div>
+      </article>
+    </section>
+
+    <section class="toolbar" aria-label="Search and Filter Controls">
+      <div class="search-box">
+        <i class="fa-solid fa-magnifying-glass search-icon"></i>
+        <input
+          id="userSearchInput"
+          type="text"
+          placeholder="Search by name, email, phone, or user ID..."
+          autocomplete="off"
+        />
+        <button id="clearSearchBtn" class="clear-btn hidden" type="button" aria-label="Clear search">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div class="toolbar-actions">
+        <select id="statusFilter" class="select-control" aria-label="Filter by access status">
+          <option value="all">All Accounts</option>
+          <option value="active">Unblocked Only (Right)</option>
+          <option value="suspended">Blocked Only (Left)</option>
+        </select>
+
+        <select id="sortBy" class="select-control" aria-label="Sort customers">
+          <option value="newest">Newest First</option>
+          <option value="oldest">Oldest First</option>
+          <option value="balance_high">Balance: High to Low</option>
+          <option value="balance_low">Balance: Low to High</option>
+        </select>
+      </div>
+    </section>
+
+    <section class="table-card" aria-label="Customer Block Switch Table">
+      <div class="table-responsive">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Customer</th>
+              <th>Phone and ID</th>
+              <th>Wallet</th>
+              <th>Access Status</th>
+              <th>Joined</th>
+              <th class="text-right">Liquid Switch (Left: Block | Right: Unblock)</th>
+            </tr>
+          </thead>
+          <tbody id="userTableBody">
+            <tr>
+              <td colspan="6" class="state-container">
+                <div class="loading-spinner">
+                  <i class="fa-solid fa-circle-notch fa-spin"></i>
+                  <span>Loading customer records...</span>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <footer class="pagination-bar">
+        <div id="recordCountInfo" class="record-count">Showing <strong>0 - 0</strong> of <strong>0</strong> customers</div>
+        <div class="pagination-controls">
+          <button id="prevPageBtn" class="btn btn-secondary btn-sm" type="button" disabled>
+            <i class="fa-solid fa-chevron-left"></i>
+            <span>Prev</span>
+          </button>
+          <span id="currentPageDisplay" class="page-indicator">Page 1 of 1</span>
+          <button id="nextPageBtn" class="btn btn-secondary btn-sm" type="button" disabled>
+            <span>Next</span>
+            <i class="fa-solid fa-chevron-right"></i>
+          </button>
+        </div>
+      </footer>
+    </section>
+
+    <section class="audit-card" aria-label="Recent Admin Actions">
+      <div class="audit-header">
+        <h2><i class="fa-solid fa-clock-rotate-left"></i> Recent Block / Unblock Actions (This Session)</h2>
+        <button id="clearLogBtn" class="btn btn-ghost btn-sm" type="button">Clear Log</button>
+      </div>
+      <ul id="auditLogList" class="audit-list">
+        <li class="audit-empty">No block or unblock actions performed yet in this session.</li>
+      </ul>
+    </section>
+  </div>
+
+  <div id="blockModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="blockModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="blockModalTitle"><i class="fa-solid fa-ban"></i> Block User Access</h3>
+        <button id="closeModalBtn" class="icon-close" type="button" aria-label="Close modal">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <p id="blockModalDesc" class="modal-desc">
+        Moving the switch to the <strong>LEFT</strong> will immediately block this user from logging in or performing transactions in the app.
+      </p>
+      <label for="blockReasonInput" class="field-label">Reason for blocking (optional)</label>
+      <input
+        id="blockReasonInput"
+        type="text"
+        class="text-input"
+        placeholder="e.g., Suspicious activity, payment dispute, terms violation"
+      />
+      <div class="modal-footer">
+        <button id="cancelBlockBtn" class="btn btn-secondary" type="button">Cancel</button>
+        <button id="confirmBlockBtn" class="btn btn-danger" type="button">
+          <i class="fa-solid fa-lock"></i>
+          <span>Confirm Block</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <script src="javascript/block-user.js"></script>
+</body>
+</html>

@@ -54,6 +54,34 @@ let resetEmail = ""
 let networkReturnFocus = null
 let passkeyLoginAbortController = null
 
+const SUSPENDED_MODAL_TITLE = "Account Suspended"
+const SUSPENDED_MODAL_MESSAGE = "Your account has been suspended. Contact customer support for assistance."
+
+async function abortIfAccountSuspended(returnFocusTarget = loginBtn) {
+  const { data: sessionData } = await supabaseClient.auth.getSession()
+  const authUser = sessionData?.session?.user
+  if (!authUser) return false
+
+  const { data: customer } = await supabaseClient
+    .from("customers")
+    .select("status, is_suspended")
+    .or(`auth_id.eq.${authUser.id},email.eq.${authUser.email || ""}`)
+    .limit(1)
+    .maybeSingle()
+
+  if (customer?.status === "suspended" || customer?.is_suspended === true) {
+    try {
+      await supabaseClient.auth.signOut()
+    } catch (_err) {
+      // Ignore signOut error
+    }
+    showFeedbackModal(SUSPENDED_MODAL_TITLE, SUSPENDED_MODAL_MESSAGE, returnFocusTarget)
+    return true
+  }
+
+  return false
+}
+
 function getPostLoginDestination() {
   const redirect = new URLSearchParams(window.location.search).get("redirect")
   if (!redirect) return "dashboard.html"
@@ -115,6 +143,10 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && networkModal.classList.contains("open")) closeNetworkModal()
 })
 
+if (new URLSearchParams(window.location.search).get("blocked") === "1") {
+  showFeedbackModal(SUSPENDED_MODAL_TITLE, SUSPENDED_MODAL_MESSAGE, loginBtn)
+}
+
 function setButtonLoading(isLoading) {
   loginBtn.disabled = isLoading
   loginBtn.classList.toggle("loading", isLoading)
@@ -148,6 +180,10 @@ async function chooseLoginMethod() {
       passkeyLoginAbortController = new AbortController()
       try {
         await window.PeskyPasskeys.signIn(supabaseClient, passkeyLoginAbortController.signal)
+        if (await abortIfAccountSuspended(usePasswordLoginBtn)) {
+          showPasswordLogin(false)
+          return
+        }
         successMessage.classList.remove("hidden")
         window.location.href = getPostLoginDestination()
       } catch (error) {
@@ -347,6 +383,10 @@ form.addEventListener("submit", async function(e) {
       throw new Error("Phone number or password is incorrect.")
     }
 
+    if (await abortIfAccountSuspended(loginBtn)) {
+      return
+    }
+
     try {
       if (notificationsEnabled(data.user.id, "login")) {
         showAccountNotification("Pesky Recharge login", { body: "Your account was accessed successfully." });
@@ -394,6 +434,9 @@ async function startFingerprintLogin(triggerButton = fingerprintLoginBtn) {
       passkeyLoginAbortController = new AbortController()
       try {
         await window.PeskyPasskeys.signIn(supabaseClient, passkeyLoginAbortController.signal)
+        if (await abortIfAccountSuspended(triggerButton)) {
+          return
+        }
         successMessage.classList.remove("hidden")
         window.location.replace(getPostLoginDestination())
       } catch (error) {
@@ -428,4 +471,3 @@ usePasswordLoginBtn?.addEventListener("click", () => {
 form.classList.remove("hidden")
 fingerprintActions?.classList.add("hidden")
 forgotPasswordLink?.classList.remove("hidden")
-

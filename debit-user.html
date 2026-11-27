@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Debit Customer Wallet \u0026 Debt Control — Pesky Recharge Admin</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <link rel="stylesheet" href="css/debit-user.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <!-- Auth Gate (Shown until signed in via Supabase Auth) -->
+  <section id="authGateSection" class="auth-gate" aria-label="Admin Authentication">
+    <div class="auth-card">
+      <div class="auth-badge">
+        <i class="fa-solid fa-lock"></i>
+      </div>
+      <h1 class="auth-title">Admin Sign In Required</h1>
+      <p class="auth-subtitle">
+        Sign in with the email and password created in <strong>Supabase Authentication</strong> to access Wallet Debit \u0026 Debt Control.
+      </p>
+
+      <form id="adminLoginForm" class="auth-form" autocomplete="on">
+        <div class="auth-field">
+          <label for="adminEmailInput">Email Address</label>
+          <input
+            id="adminEmailInput"
+            type="email"
+            required
+            placeholder="admin@example.com"
+            autocomplete="username"
+          />
+        </div>
+
+        <div class="auth-field">
+          <label for="adminPasswordInput">Password</label>
+          <input
+            id="adminPasswordInput"
+            type="password"
+            required
+            placeholder="Enter your password"
+            autocomplete="current-password"
+          />
+        </div>
+
+        <p id="authErrorMsg" class="auth-error hidden" role="alert"></p>
+
+        <button id="adminLoginBtn" class="btn btn-primary auth-submit" type="submit">
+          <i class="fa-solid fa-right-to-bracket"></i>
+          <span>Sign In to Continue</span>
+        </button>
+      </form>
+    </div>
+  </section>
+
+  <!-- Protected Admin Workspace (Hidden until authenticated) -->
+  <div id="adminShell" class="admin-shell hidden">
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand-badge">
+          <i class="fa-solid fa-wallet"></i>
+        </div>
+        <div>
+          <h1 class="page-title">Customer Wallet Debit \u0026 Debt Control</h1>
+          <p class="page-subtitle">
+            Signed in as <strong id="loggedInAdminEmail">Admin</strong> \u2022 Single debit or bulk debt with auto-recovery on deposit
+          </p>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <button id="openDebtBtn" class="btn btn-warning btn-sm" type="button" title="Apply Debt to All Users">
+          <i class="fa-solid fa-file-invoice-dollar"></i>
+          <span>Debt All Users</span>
+        </button>
+        <button id="refreshDataBtn" class="btn btn-secondary btn-sm" type="button" title="Refresh Customers">
+          <i class="fa-solid fa-rotate-right"></i>
+          <span>Refresh</span>
+        </button>
+        <a href="block-user.html" class="btn btn-ghost btn-sm">
+          <i class="fa-solid fa-shield-halved"></i>
+          <span>Block Control</span>
+        </a>
+        <button id="logoutBtn" class="btn btn-danger btn-sm" type="button" title="Sign Out">
+          <i class="fa-solid fa-right-from-bracket"></i>
+          <span>Sign Out</span>
+        </button>
+      </div>
+    </header>
+
+    <section class="metrics-grid" aria-label="Wallet Metrics">
+      <article class="metric-card">
+        <div class="metric-label">Total Customers</div>
+        <div id="metricTotalUsers" class="metric-value">0</div>
+        <div class="metric-hint">Synced from <code>customers</code></div>
+      </article>
+
+      <article class="metric-card metric-card--success">
+        <div class="metric-label">Funded Wallets (\u003E ₦0)</div>
+        <div id="metricFundedUsers" class="metric-value">0</div>
+        <div class="metric-hint">Available balance for direct debit</div>
+      </article>
+
+      <article class="metric-card metric-card--warning">
+        <div class="metric-label">Pending Auto-Debt</div>
+        <div id="metricPendingDebt" class="metric-value">₦0.00</div>
+        <div class="metric-hint">Auto-deducts when users deposit</div>
+      </article>
+
+      <article class="metric-card">
+        <div class="metric-label">Total Customer Balance</div>
+        <div id="metricTotalBalance" class="metric-value">₦0.00</div>
+        <div class="metric-hint">Live sum of <code>balance</code> column</div>
+      </article>
+    </section>
+
+    <section class="toolbar" aria-label="Search and Filter Controls">
+      <div class="search-box">
+        <i class="fa-solid fa-magnifying-glass search-icon"></i>
+        <input
+          id="userSearchInput"
+          type="text"
+          placeholder="Search by name, email, phone, user ID, or debit reason..."
+          autocomplete="off"
+        />
+        <button id="clearSearchBtn" class="clear-btn hidden" type="button" aria-label="Clear search">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div class="toolbar-actions">
+        <select id="balanceFilter" class="select-control" aria-label="Filter by wallet or debt">
+          <option value="all">All Wallets</option>
+          <option value="funded">Funded Only (\u003E ₦0.00)</option>
+          <option value="with_debt">Has Pending Debt</option>
+          <option value="zero">Zero Balance (₦0.00)</option>
+        </select>
+
+        <select id="sortBy" class="select-control" aria-label="Sort customers">
+          <option value="balance_high">Balance: High to Low</option>
+          <option value="balance_low">Balance: Low to High</option>
+          <option value="debt_high">Pending Debt: High to Low</option>
+          <option value="newest">Newest First</option>
+        </select>
+      </div>
+    </section>
+
+    <section class="table-card" aria-label="Customer Wallet Debit Table">
+      <div class="table-responsive">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Customer</th>
+              <th>Phone \u0026 ID</th>
+              <th>Balance \u0026 Pending Debt</th>
+              <th>Last Single Debit</th>
+              <th>Last Bulk Debt</th>
+              <th class="text-right">Action</th>
+            </tr>
+          </thead>
+          <tbody id="userTableBody">
+            <tr>
+              <td colspan="6" class="state-container">
+                <div class="loading-spinner">
+                  <i class="fa-solid fa-circle-notch fa-spin"></i>
+                  <span>Loading customer balances...</span>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <footer class="pagination-bar">
+        <div id="recordCountInfo" class="record-count">Showing <strong>0 - 0</strong> of <strong>0</strong> customers</div>
+        <div class="pagination-controls">
+          <button id="prevPageBtn" class="btn btn-secondary btn-sm" type="button" disabled>
+            <i class="fa-solid fa-chevron-left"></i>
+            <span>Prev</span>
+          </button>
+          <span id="currentPageDisplay" class="page-indicator">Page 1 of 1</span>
+          <button id="nextPageBtn" class="btn btn-secondary btn-sm" type="button" disabled>
+            <span>Next</span>
+            <i class="fa-solid fa-chevron-right"></i>
+          </button>
+        </div>
+      </footer>
+    </section>
+
+    <section class="audit-card" aria-label="Recent Debit and Debt Actions">
+      <div class="audit-header">
+        <h2><i class="fa-solid fa-receipt"></i> Recent Debit \u0026 Debt Actions (This Session)</h2>
+        <button id="clearLogBtn" class="btn btn-ghost btn-sm" type="button">Clear Log</button>
+      </div>
+      <ul id="auditLogList" class="audit-list">
+        <li class="audit-empty">No debit or debt actions performed yet in this session.</li>
+      </ul>
+    </section>
+  </div>
+
+  <!-- Single User Debit Modal -->
+  <div id="debitModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="debitModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="debitModalTitle"><i class="fa-solid fa-minus-circle"></i> Debit Single Customer</h3>
+        <button id="closeModalBtn" class="icon-close" type="button" aria-label="Close modal">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div id="debitUserSummary" class="debit-summary-box"></div>
+
+      <form id="debitForm" class="debit-form">
+        <label for="debitAmountInput" class="field-label">Amount to Deduct (₦)</label>
+        <input
+          id="debitAmountInput"
+          type="number"
+          step="0.01"
+          min="0.01"
+          required
+          class="text-input"
+          placeholder="0.00"
+        />
+
+        <div class="quick-amounts" aria-label="Quick debit presets">
+          <button type="button" class="chip-btn" data-preset="100">₦100</button>
+          <button type="button" class="chip-btn" data-preset="500">₦500</button>
+          <button type="button" class="chip-btn" data-preset="1000">₦1,000</button>
+          <button type="button" class="chip-btn" data-preset="5000">₦5,000</button>
+          <button type="button" id="debitFullBalanceBtn" class="chip-btn chip-btn--danger">Full Balance</button>
+        </div>
+
+        <div class="debit-preview">
+          <span>New Balance After Debit:</span>
+          <strong id="previewNewBalance">₦0.00</strong>
+        </div>
+
+        <label for="debitReasonInput" class="field-label">Reason for Debit (required)</label>
+        <input
+          id="debitReasonInput"
+          type="text"
+          required
+          class="text-input"
+          placeholder="e.g., Reversal of duplicate credit, chargeback recovery"
+        />
+
+        <p id="debitErrorMsg" class="auth-error hidden" role="alert"></p>
+
+        <div class="modal-footer">
+          <button id="cancelDebitBtn" class="btn btn-secondary" type="button">Cancel</button>
+          <button id="confirmDebitBtn" class="btn btn-danger" type="submit">
+            <i class="fa-solid fa-circle-minus"></i>
+            <span>Confirm Debit</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Bulk / All-Users Debt Modal (Auto-deducts on next deposit if balance is short/zero) -->
+  <div id="debtModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="debtModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="debtModalTitle" class="title-warning"><i class="fa-solid fa-file-invoice-dollar"></i> Debt All Users (Auto-Recover)</h3>
+        <button id="closeDebtModalBtn" class="icon-close" type="button" aria-label="Close modal">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div class="debit-summary-box">
+        <div>Applies to: <strong>All Customers in Table</strong></div>
+        <div>Behavior: <strong>Deducts available balance now; saves any unpaid remainder as pending debt and auto-deducts when the user deposits.</strong></div>
+      </div>
+
+      <form id="debtForm" class="debit-form">
+        <label for="debtAmountInput" class="field-label">Debt Amount per User (₦)</label>
+        <input
+          id="debtAmountInput"
+          type="number"
+          step="0.01"
+          min="0.01"
+          required
+          class="text-input"
+          placeholder="0.00"
+        />
+
+        <label for="debtReasonInput" class="field-label">Reason for Debt (required)</label>
+        <input
+          id="debtReasonInput"
+          type="text"
+          required
+          class="text-input"
+          placeholder="e.g., Promotional balance adjustment, system recovery"
+        />
+
+        <p id="debtErrorMsg" class="auth-error hidden" role="alert"></p>
+
+        <div class="modal-footer">
+          <button id="cancelDebtBtn" class="btn btn-secondary" type="button">Cancel</button>
+          <button id="confirmDebtBtn" class="btn btn-warning" type="submit">
+            <i class="fa-solid fa-check"></i>
+            <span>Apply Debt to All Users</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <script src="javascript/debit-user.js"></script>
+</body>
+</html>

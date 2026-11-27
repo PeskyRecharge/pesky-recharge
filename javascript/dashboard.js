@@ -12,6 +12,54 @@ const supabaseKey = "sb_publishable_JDxS16gwlyg9SxF0T2owYg_KKZqE9Gy";
 const supabaseClient = window.supabase.createClient(supabaseUrl, supabaseKey);
 
 const dashboardGreetingKey = "pesky-dashboard-greeting-done";
+const SUSPENDED_BLOCK_MESSAGE = "Your account has been suspended. Contact customer support for assistance.";
+let isKickingSuspendedUser = false;
+
+function isCustomerRecordSuspended(customer) {
+  return customer?.status === "suspended" || customer?.is_suspended === true;
+}
+
+async function kickOutIfSuspended(customerOrAuthUserId) {
+  if (isKickingSuspendedUser) return true;
+
+  let customer = null;
+  if (customerOrAuthUserId && typeof customerOrAuthUserId === "object") {
+    customer = customerOrAuthUserId;
+  } else {
+    const authId = customerOrAuthUserId || currentDashboardUser?.id;
+    if (!authId) return false;
+
+    const { data, error } = await supabaseClient
+      .from("customers")
+      .select("status, is_suspended")
+      .eq("auth_id", authId)
+      .maybeSingle();
+
+    if (error || !data) return false;
+    customer = data;
+  }
+
+  if (!isCustomerRecordSuspended(customer)) {
+    return false;
+  }
+
+  isKickingSuspendedUser = true;
+  try {
+    sessionStorage.removeItem(dashboardGreetingKey);
+  } catch (error) {
+    console.warn("Unable to clear greeting state:", error);
+  }
+
+  try {
+    await supabaseClient.auth.signOut({ scope: "global" });
+  } catch (error) {
+    console.warn("Sign out on suspension error:", error);
+  }
+
+  const encodedMsg = encodeURIComponent(SUSPENDED_BLOCK_MESSAGE);
+  window.location.replace(`login.html?blocked=1&msg=${encodedMsg}`);
+  return true;
+}
 
 function hasDashboardGreetingAlreadyPlayed() {
   try {
@@ -63,6 +111,7 @@ async function getDashboardUser() {
     }
 
     currentDashboardUser = data.session.user;
+    if (await kickOutIfSuspended(currentDashboardUser.id)) return;
     await loadDashboardAccount();
   } catch (error) {
     console.error("Get user error:", error);
@@ -75,7 +124,7 @@ async function loadDashboardProfileName() {
 
   const { data, error } = await supabaseClient
     .from("customers")
-    .select("surname, other_name")
+    .select("surname, other_name, status, is_suspended")
     .eq("auth_id", currentDashboardUser.id)
     .single();
 
@@ -83,6 +132,8 @@ async function loadDashboardProfileName() {
     console.error("Dashboard name error:", error);
     return;
   }
+
+  if (await kickOutIfSuspended(data)) return;
 
   const dashboardUserNameEl = document.getElementById("dashboardUserName");
   const surname = String(data.surname || "").trim();
@@ -112,11 +163,12 @@ async function loadDashboardAccount() {
 
   const { data, error } = await supabaseClient
     .from("customers")
-    .select("balance")
+    .select("balance, status, is_suspended")
     .eq("auth_id", currentDashboardUser.id)
     .single();
 
   if (!error && data) {
+    if (await kickOutIfSuspended(data)) return;
     dashboardBalance = Number(data.balance || 0);
     updateDashboardBalance();
     await loadDashboardProfileName();
@@ -125,6 +177,26 @@ async function loadDashboardAccount() {
     updateDashboardBalance();
     console.error("Dashboard balance error:", error);
   }
+}
+
+function listenForAccountSuspension() {
+  supabaseClient
+    .channel("public:customers-suspension")
+    .on(
+      "postgres_changes",
+      { event: "UPDATE", schema: "public", table: "customers" },
+      async (payload) => {
+        const updatedRow = payload.new;
+        if (!updatedRow) return;
+        const isCurrentUserRow =
+          (currentDashboardUser?.id && updatedRow.auth_id === currentDashboardUser.id) ||
+          (currentDashboardUser?.email && updatedRow.email === currentDashboardUser.email);
+        if (isCurrentUserRow) {
+          await kickOutIfSuspended(updatedRow);
+        }
+      }
+    )
+    .subscribe();
 }
 
 function updateDashboardBalance() {
@@ -295,6 +367,7 @@ window.addEventListener("storage", (event) => {
 });
 
 document.addEventListener("DOMContentLoaded", () => {
+  listenForAccountSuspension();
   requestNotificationPermissionOnLogin();
   listenForNewNotifications();
   updateNotificationCount();

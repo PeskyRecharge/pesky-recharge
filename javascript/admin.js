@@ -1,9 +1,15 @@
 // =========================================================
-// 1. SUPABASE INITIALIZATION
+// 1. SUPABASE INITIALIZATION (NO AUTO-LOGIN ON LOAD)
 // =========================================================
 const supabaseUrl = "https://beyykzogvaemjvecbzkf.supabase.co";
 const supabaseKey = "sb_publishable_JDxS16gwlyg9SxF0T2owYg_KKZqE9Gy";
-const supabaseClient = supabase.createClient(supabaseUrl, supabaseKey);
+const supabaseClient = supabase.createClient(supabaseUrl, supabaseKey, {
+  auth: {
+    persistSession: false,
+    autoRefreshToken: false,
+    detectSessionInUrl: false,
+  },
+});
 
 // DOM References
 const loginSection = document.getElementById("loginSection");
@@ -18,38 +24,46 @@ const loginSpinner = document.getElementById("loginSpinner");
 const logoutBtn = document.getElementById("logoutBtn");
 const userEmailDisplay = document.getElementById("userEmailDisplay");
 
-// =========================================================
-// 2. CHECK EXISTING SESSION ON PAGE LOAD
-// =========================================================
-async function initAuthCheck() {
-  const { data: { session }, error } = await supabaseClient.auth.getSession();
+let isManualLoginInProgress = false;
 
-  if (session && session.user) {
-    showDashboard(session.user);
-  } else {
-    showLogin();
+// =========================================================
+// 2. INITIALIZE LOGIN VIEW (NO AUTOMATIC SESSION LOGIN)
+// =========================================================
+function initAuthView() {
+  // Clear any leftover Supabase auth storage keys so browser never auto-enters
+  try {
+    Object.keys(localStorage).forEach((key) => {
+      if (key.startsWith("sb-") && key.endsWith("-auth-token")) {
+        localStorage.removeItem(key);
+      }
+    });
+  } catch {
+    // Ignore storage access errors
   }
+
+  showLogin();
 }
 
-// Global state change listener
+// Only react to explicit sign-in after form submit or explicit sign-out
 supabaseClient.auth.onAuthStateChange((event, session) => {
-  if (event === 'SIGNED_IN' && session) {
+  if (event === "SIGNED_IN" && session?.user && isManualLoginInProgress) {
     showDashboard(session.user);
-  } else if (event === 'SIGNED_OUT') {
+  } else if (event === "SIGNED_OUT") {
+    isManualLoginInProgress = false;
     showLogin();
   }
 });
 
 // =========================================================
-// 3. LOGIN SUBMIT EVENT
+// 3. LOGIN SUBMIT EVENT (MANUAL LOGIN ONLY)
 // =========================================================
 if (loginForm) {
   loginForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     loginError.innerText = "";
 
-    const email = loginEmail.value.trim();
-    const password = loginPassword.value.trim();
+    const email = loginEmail ? loginEmail.value.trim() : "";
+    const password = loginPassword ? loginPassword.value.trim() : "";
 
     if (!email || !password) {
       loginError.innerText = "Please enter both email and password.";
@@ -57,19 +71,26 @@ if (loginForm) {
     }
 
     setLoading(true);
+    isManualLoginInProgress = true;
 
     try {
       const { data, error } = await supabaseClient.auth.signInWithPassword({
-        email: email,
-        password: password,
+        email,
+        password,
       });
 
       if (error) throw error;
 
+      if (!data?.user) {
+        throw new Error("Unable to verify admin credentials.");
+      }
+
       showDashboard(data.user);
     } catch (err) {
+      isManualLoginInProgress = false;
       console.error("Auth failed:", err.message);
       loginError.innerText = err.message || "Invalid email or password.";
+      showLogin();
     } finally {
       setLoading(false);
     }
@@ -81,7 +102,12 @@ if (loginForm) {
 // =========================================================
 if (logoutBtn) {
   logoutBtn.addEventListener("click", async () => {
-    await supabaseClient.auth.signOut();
+    isManualLoginInProgress = false;
+    try {
+      await supabaseClient.auth.signOut();
+    } catch {
+      // Proceed to login view even if session was non-persistent
+    }
     showLogin();
   });
 }
@@ -90,22 +116,24 @@ if (logoutBtn) {
 // 5. UI VIEW SWITCHERS
 // =========================================================
 function showDashboard(user) {
-  loginSection.classList.add("hidden");
-  dashboardWrapper.classList.remove("hidden");
+  if (loginSection) loginSection.classList.add("hidden");
+  if (dashboardWrapper) dashboardWrapper.classList.remove("hidden");
 
   if (userEmailDisplay && user) {
-    userEmailDisplay.innerText = user.email;
+    userEmailDisplay.innerText = user.email || "";
   }
 }
 
 function showLogin() {
-  dashboardWrapper.classList.add("hidden");
-  loginSection.classList.remove("hidden");
-  loginError.innerText = "";
+  if (dashboardWrapper) dashboardWrapper.classList.add("hidden");
+  if (loginSection) loginSection.classList.remove("hidden");
+  if (loginError) loginError.innerText = "";
   if (loginPassword) loginPassword.value = "";
 }
 
 function setLoading(isLoading) {
+  if (!loginBtn || !loginBtnText || !loginSpinner) return;
+
   if (isLoading) {
     loginBtn.disabled = true;
     loginBtnText.innerText = "Signing in...";
@@ -117,5 +145,5 @@ function setLoading(isLoading) {
   }
 }
 
-// Run auth check on DOM load
-document.addEventListener("DOMContentLoaded", initAuthCheck);
+// Always start on the login screen until credentials are submitted
+document.addEventListener("DOMContentLoaded", initAuthView);
