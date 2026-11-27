@@ -1,8 +1,7 @@
 // @ts-nocheck
 const SUPABASE_URL = "https://beyykzogvaemjvecbzkf.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_JDxS16gwlyg9SxF0T2owYg_KKZqE9Gy";
-const DEFAULT_WHATSAPP_NUMBER = "2348139391740"; // Fallback WhatsApp number (digits only, no +)
-const AUTO_RETURN_DELAY_MS = 1500;
+const WHATSAPP_FUNCTION_NAME = "whatsapp-webhook"; // Change if your Edge Function slug differs
 
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: {
@@ -21,7 +20,12 @@ const returnWaBtn = document.getElementById("returnWaBtn");
 
 const token = new URLSearchParams(window.location.search).get("token") || "";
 let orderRow = null;
-let autoReturnTimer = null;
+
+function hideWhatsAppButton() {
+  if (!returnWaBtn) return;
+  returnWaBtn.removeAttribute("href");
+  returnWaBtn.classList.add("hidden");
+}
 
 function escapeHtml(value) {
   const div = document.createElement("div");
@@ -36,42 +40,6 @@ function setStatus(text, isOk) {
   statusMsg.classList.remove("hidden");
 }
 
-function resolveWhatsAppTargetUrl(row, prefillText) {
-  const rowBotDigits = String(
-    row?.bot_number || row?.meta?.bot_number || ""
-  ).replace(/\D/g, "");
-  const fallbackDigits = String(DEFAULT_WHATSAPP_NUMBER || "").replace(/\D/g, "");
-  const targetDigits = rowBotDigits || fallbackDigits;
-
-  const shortRef = row?.token ? ` [Ref: ${String(row.token).slice(0, 8)}]` : "";
-  const message = `${prefillText}${shortRef}`;
-
-  if (targetDigits) {
-    return `https://wa.me/${targetDigits}?text=${encodeURIComponent(message)}`;
-  }
-
-  return `whatsapp://send?text=${encodeURIComponent(message)}`;
-}
-
-function showWhatsAppButton(prefillText, row = orderRow, autoRedirect = false) {
-  if (!returnWaBtn) return;
-
-  if (autoReturnTimer) {
-    clearTimeout(autoReturnTimer);
-    autoReturnTimer = null;
-  }
-
-  const targetUrl = resolveWhatsAppTargetUrl(row, prefillText);
-  returnWaBtn.href = targetUrl;
-  returnWaBtn.classList.remove("hidden");
-
-  if (autoRedirect) {
-    autoReturnTimer = setTimeout(() => {
-      window.location.href = targetUrl;
-    }, AUTO_RETURN_DELAY_MS);
-  }
-}
-
 function formatNaira(amount) {
   return `₦${Number(amount || 0).toLocaleString("en-NG", {
     minimumFractionDigits: 2,
@@ -79,11 +47,32 @@ function formatNaira(amount) {
   })}`;
 }
 
+async function triggerEdgeFulfillment(txToken) {
+  const fnUrl = `${SUPABASE_URL}/functions/v1/${WHATSAPP_FUNCTION_NAME}?action=fulfill&token=${encodeURIComponent(txToken)}`;
+
+  const res = await fetch(fnUrl, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      apikey: SUPABASE_ANON_KEY,
+      Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+    },
+    body: JSON.stringify({
+      action: "fulfill",
+      token: txToken,
+    }),
+  });
+
+  const payload = await res.json().catch(() => null);
+  return { ok: res.ok && payload?.success !== false, payload };
+}
+
 async function init() {
+  hideWhatsAppButton();
+
   if (!token) {
     if (orderBox) orderBox.textContent = "Missing verification token.";
-    setStatus("Invalid verification link. Go back to WhatsApp and try again.", false);
-    showWhatsAppButton("Hi", null, false);
+    setStatus("Invalid verification link. Please return to WhatsApp and request a new one.", false);
     return;
   }
 
@@ -95,8 +84,7 @@ async function init() {
 
   if (error || !data) {
     if (orderBox) orderBox.textContent = "Order not found.";
-    setStatus("Verification link not found or expired.", false);
-    showWhatsAppButton("Check my last order", null, false);
+    setStatus("Verification link not found or expired. Please return to WhatsApp to try again.", false);
     return;
   }
 
@@ -110,12 +98,16 @@ async function init() {
   }
 
   if (data.status !== "pending") {
-    const isSuccessState = data.status === "verified" || data.status === "completed";
+    const isSuccessState =
+      data.status === "verified" ||
+      data.status === "processing" ||
+      data.status === "completed";
     setStatus(
-      data.result_message || `Order status: ${data.status}`,
+      isSuccessState
+        ? "Thank you for using Pesky Recharge. Return to WhatsApp to see your order result."
+        : data.result_message || "Order could not be completed. Return to WhatsApp for details.",
       isSuccessState
     );
-    showWhatsAppButton("Status", orderRow, false);
     return;
   }
 
@@ -125,8 +117,7 @@ async function init() {
       .update({ status: "expired", result_message: "Link expired." })
       .eq("id", data.id);
 
-    setStatus("This link expired. Return to WhatsApp to generate a new one.", false);
-    showWhatsAppButton("Buy Data", orderRow, false);
+    setStatus("This verification link has expired. Return to WhatsApp to generate a new link.", false);
     return;
   }
 
@@ -141,7 +132,7 @@ if (verifyForm) {
 
     const password = passwordInput ? passwordInput.value : "";
     if (!password) {
-      setStatus("Please enter your account password.", false);
+      setStatus("Please enter your account password to continue.", false);
       return;
     }
 
@@ -154,7 +145,7 @@ if (verifyForm) {
       });
 
       if (authErr || !authData?.user) {
-        setStatus("Wrong password. Please try again.", false);
+        setStatus("Incorrect password. Please try again.", false);
         if (verifyBtn) verifyBtn.disabled = false;
         return;
       }
@@ -175,8 +166,7 @@ if (verifyForm) {
           .eq("id", orderRow.id);
 
         verifyForm.classList.add("hidden");
-        setStatus("Your account is suspended. Contact support.", false);
-        showWhatsAppButton("Support", orderRow, false);
+        setStatus("Your account is currently suspended. Return to WhatsApp to contact support.", false);
         return;
       }
 
@@ -185,23 +175,28 @@ if (verifyForm) {
         .update({
           status: "verified",
           verified_at: new Date().toISOString(),
-          result_message: "Verified in browser. Returning to WhatsApp...",
+          result_message: "Thank you for using Pesky Recharge. Return to WhatsApp to see your order result.",
         })
         .eq("id", orderRow.id)
         .eq("status", "pending");
 
       if (updErr) {
-        setStatus("Could not save verification. Try again.", false);
+        setStatus("Unable to save verification right now. Please try again.", false);
         if (verifyBtn) verifyBtn.disabled = false;
         return;
       }
 
       verifyForm.classList.add("hidden");
-      setStatus("Verified! Returning to WhatsApp automatically...", true);
-      showWhatsAppButton("Verified", orderRow, true);
+      hideWhatsAppButton();
+      setStatus("Thank you for using Pesky Recharge. Return to WhatsApp to see your order result.", true);
+
+      const fulfillResult = await triggerEdgeFulfillment(orderRow.token);
+      if (!fulfillResult.ok) {
+        console.warn("[VerifyTx] Edge fulfillment trigger returned non-ok:", fulfillResult.payload);
+      }
     } catch (err) {
       console.error("[VerifyTx] Unexpected error:", err);
-      setStatus("Verification error. Please try again.", false);
+      setStatus("A verification error occurred. Please try again.", false);
       if (verifyBtn) verifyBtn.disabled = false;
     }
   });
