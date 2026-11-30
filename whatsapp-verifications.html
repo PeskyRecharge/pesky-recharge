@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pesky Recharge · WhatsApp Verification Ledger</title>
+  <link rel="stylesheet" href="css/whatsapp-verifications.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="header">
+      <div class="header-left">
+        <div class="logo-badge">PR</div>
+        <div>
+          <div class="eyebrow">PESKY RECHARGE · AUDIT CONSOLE</div>
+          <h1>WhatsApp Pending Verifications</h1>
+        </div>
+      </div>
+
+      <div class="header-right">
+        <div id="liveCounter" class="live-pill">0 Records Loaded</div>
+        <button id="refreshBtn" type="button" class="btn-crimson">Sync Records</button>
+      </div>
+    </header>
+
+    <section class="stats-strip">
+      <div class="stat-box">
+        <span class="stat-label">Total Loaded</span>
+        <strong id="statTotal" class="stat-num">0</strong>
+      </div>
+      <div class="stat-box">
+        <span class="stat-label">Total Value</span>
+        <strong id="statAmount" class="stat-num">₦0.00</strong>
+      </div>
+      <div class="stat-box accent-green">
+        <span class="stat-label">Completed</span>
+        <strong id="statCompleted" class="stat-num">0</strong>
+      </div>
+      <div class="stat-box accent-amber">
+        <span class="stat-label">Pending / Verified</span>
+        <strong id="statActive" class="stat-num">0</strong>
+      </div>
+      <div class="stat-box accent-red">
+        <span class="stat-label">Failed / Expired</span>
+        <strong id="statFailed" class="stat-num">0</strong>
+      </div>
+    </section>
+
+    <section class="toolbar">
+      <div class="search-wrap">
+        <span class="search-icon">⌕</span>
+        <input
+          id="searchInput"
+          type="search"
+          placeholder="Search email, sender phone, recipient phone, WhatsApp JID, plan, or token..."
+          autocomplete="off"
+        />
+        <button id="clearSearchBtn" type="button" class="icon-clear hidden" title="Clear search">✕</button>
+      </div>
+
+      <div class="toolbar-controls">
+        <select id="statusSelect" aria-label="Filter by status">
+          <option value="ALL">All Statuses</option>
+          <option value="completed">Completed</option>
+          <option value="verified">Verified</option>
+          <option value="processing">Processing</option>
+          <option value="pending">Pending</option>
+          <option value="failed">Failed</option>
+          <option value="expired">Expired</option>
+        </select>
+
+        <select id="serviceSelect" aria-label="Filter by service">
+          <option value="ALL">All Services</option>
+          <option value="AIRTIME">Airtime</option>
+          <option value="DATA">Data</option>
+        </select>
+
+        <select id="limitSelect" aria-label="Rows to load">
+          <option value="100" selected>Latest 100</option>
+          <option value="250">Latest 250</option>
+          <option value="500">Latest 500</option>
+        </select>
+      </div>
+    </section>
+
+    <div id="alertBox" class="alert-box hidden"></div>
+
+    <section class="ledger-card">
+      <div class="ledger-scroll">
+        <table class="ledger-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Token & ID</th>
+              <th>Customer</th>
+              <th>Phones & JID</th>
+              <th>Service & Plan</th>
+              <th>Amount</th>
+              <th>Status & Result</th>
+              <th>Verify Speed</th>
+              <th>Timestamps</th>
+              <th>Meta</th>
+            </tr>
+          </thead>
+          <tbody id="ledgerBody">
+            <tr>
+              <td colspan="10" class="loading-row">Fetching verification records from Supabase...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <div id="drawerOverlay" class="drawer-overlay hidden">
+    <aside class="drawer" role="dialog" aria-modal="true">
+      <div class="drawer-top">
+        <div>
+          <div class="eyebrow">RECORD PAYLOAD & TIMELINE</div>
+          <h2 id="drawerTitle">Verification Details</h2>
+        </div>
+        <button id="closeDrawerBtn" type="button" class="btn-outline">Close</button>
+      </div>
+      <div id="drawerContent" class="drawer-content"></div>
+    </aside>
+  </div>
+
+  <script src="javascript/whatsapp-verifications.js"></script>
+</body>
+</html>
