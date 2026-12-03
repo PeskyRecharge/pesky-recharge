@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Profit Center — Pesky Recharge</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <link rel="stylesheet" href="css/profit.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <div class="page-wrap">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon"><i class="fa-solid fa-shield-halved"></i></div>
+        <div>
+          <h1 class="brand-title" id="pageHeading">Admin Profit Overview</h1>
+          <p class="brand-subtitle" id="pageSubheading">All customers • Data markup + ₦1 per ₦100 airtime & PINs</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions" id="headerActions" hidden>
+        <button id="refreshBtn" class="btn" type="button">
+          <i class="fa-solid fa-rotate-right"></i> Refresh
+        </button>
+        <button id="signOutBtn" class="btn" type="button">
+          <i class="fa-solid fa-right-from-bracket"></i> Sign Out
+        </button>
+        <a href="dashboard.html" class="btn btn-primary">
+          <i class="fa-solid fa-house"></i> Dashboard
+        </a>
+      </div>
+    </header>
+
+    <!-- Admin Supabase Email & Password Gate -->
+    <section id="authGateCard" class="auth-card">
+      <div class="auth-header">
+        <h2>Admin Authentication</h2>
+        <p>Sign in with your Supabase email and password to view all customer profits.</p>
+      </div>
+
+      <form id="profitLoginForm" class="auth-form">
+        <label class="auth-field">
+          <span>Admin Email</span>
+          <input
+            id="profitEmailInput"
+            type="email"
+            autocomplete="email"
+            placeholder="admin@example.com"
+            required
+          />
+        </label>
+
+        <label class="auth-field">
+          <span>Password</span>
+          <input
+            id="profitPasswordInput"
+            type="password"
+            autocomplete="current-password"
+            placeholder="Enter your password"
+            required
+          />
+        </label>
+
+        <p id="authErrorMsg" class="auth-error" role="alert" hidden></p>
+
+        <button id="profitLoginBtn" class="btn btn-primary auth-submit" type="submit">
+          <i class="fa-solid fa-right-to-bracket"></i> Sign In
+        </button>
+      </form>
+    </section>
+
+    <!-- Admin Profit Dashboard (hidden until signed in) -->
+    <div id="profitContent" hidden>
+      <nav class="view-nav" id="viewNav" aria-label="Profit sections">
+        <button class="view-btn active" data-view="overview" type="button">
+          <i class="fa-solid fa-chart-pie"></i> Overview
+        </button>
+        <button class="view-btn" data-view="data" type="button">
+          <i class="fa-solid fa-wifi"></i> Data Profit
+        </button>
+        <button class="view-btn" data-view="airtime" type="button">
+          <i class="fa-solid fa-phone"></i> Airtime Profit
+        </button>
+        <button class="view-btn" data-view="pin" type="button">
+          <i class="fa-solid fa-receipt"></i> PIN Profit
+        </button>
+      </nav>
+
+      <section class="profit-hero">
+        <div class="profit-hero-label">
+          <span id="heroServiceLabel">Total Admin Profit</span> (<span id="periodLabel">Today</span>)
+        </div>
+        <div class="profit-hero-amount" id="heroProfitEl">₦0.00</div>
+        <div class="profit-hero-meta">
+          <span>Sales Volume: <strong id="heroVolumeEl">₦0.00</strong></span>
+          <span>Count: <strong id="heroCountEl">0</strong></span>
+        </div>
+      </section>
+
+      <div class="filter-bar">
+        <div class="period-tabs" id="periodTabs">
+          <button class="tab-btn active" data-period="today" type="button">Today</button>
+          <button class="tab-btn" data-period="7d" type="button">7 Days</button>
+          <button class="tab-btn" data-period="30d" type="button">30 Days</button>
+          <button class="tab-btn" data-period="all" type="button">All Time</button>
+        </div>
+
+        <div class="rate-pill">
+          <i class="fa-solid fa-calculator"></i>
+          <span id="rulePillText">Data tiers + ₦1 / ₦100 airtime & PINs</span>
+        </div>
+      </div>
+
+      <section class="stats-grid" id="overviewCards">
+        <button class="stat-card" data-jump="data" type="button">
+          <div class="stat-header">
+            <span>Data Profit</span>
+            <span class="stat-icon"><i class="fa-solid fa-wifi"></i></span>
+          </div>
+          <div class="stat-value" id="dataCardProfitEl">₦0.00</div>
+          <div class="stat-detail" id="dataCardDetailEl">0 data orders →</div>
+        </button>
+
+        <button class="stat-card" data-jump="airtime" type="button">
+          <div class="stat-header">
+            <span>Airtime Profit</span>
+            <span class="stat-icon"><i class="fa-solid fa-phone"></i></span>
+          </div>
+          <div class="stat-value" id="airtimeCardProfitEl">₦0.00</div>
+          <div class="stat-detail" id="airtimeCardDetailEl">0 orders (₦1 / ₦100) →</div>
+        </button>
+
+        <button class="stat-card" data-jump="pin" type="button">
+          <div class="stat-header">
+            <span>Recharge PIN Profit</span>
+            <span class="stat-icon"><i class="fa-solid fa-receipt"></i></span>
+          </div>
+          <div class="stat-value" id="pinCardProfitEl">₦0.00</div>
+          <div class="stat-detail" id="pinCardDetailEl">0 PINs (₦1 / ₦100) →</div>
+        </button>
+      </section>
+
+      <section>
+        <div class="log-header">
+          <h2 class="log-title"><span id="logSectionTitle">All Customer Profit Entries</span> (<span id="logCountEl">0</span>)</h2>
+        </div>
+        <div class="log-list" id="profitLogList">
+          <div class="empty-state">Loading profit records...</div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script src="javascript/profit.js"></script>
+</body>
+</html>

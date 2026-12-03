@@ -61,7 +61,6 @@ body {
   width: 100%;
   max-width: 600px;
   margin: 0 auto;
-  
 }
 .card {
   min-width: 0;
@@ -554,7 +553,6 @@ body {
   .balance-mini #dashboardBalance { max-width: 34px; }
 }
 
-
 /* Production Dark-Theme Community Card */
 .community-card-dark {
   background: #111827; /* Dark matching card background */
@@ -790,9 +788,6 @@ body {
   100% { opacity: 1; transform: scale(1.05); }
 }
 
-
-
-
 /* ============================================================
    ISOLATED MARQUEE (NO EDGE MASKING TO PREVENT H1 SHIFTING)
    ============================================================ */
@@ -829,7 +824,7 @@ body {
   letter-spacing: 1px;
   line-height: 1.3;
   display: inline-block;
-  
+
   /* Glowing Light Gradient Text Effect */
   background: linear-gradient(90deg, #10b981, #38bdf8, #a855f7, #10b981);
   background-size: 200% auto;
@@ -865,18 +860,70 @@ body {
   body { padding-bottom: 72px; background: #eef1f4; }
 
   .header {
+    position: relative !important;
+    width: 100% !important;
     height: 64px !important;
-    grid-template-columns: minmax(0, 1fr) 42px !important;
+    grid-template-columns: auto minmax(0, 1fr) 42px !important;
+    align-items: center !important;
     padding: 6px 8px !important;
     background: #fff !important;
     box-shadow: 0 1px 6px rgba(15,23,42,.06);
   }
-  .header-left { width: auto !important; display: flex !important; align-items: center; padding-left: 0 !important; }
-  .logo-left { width: 132px !important; height: 52px !important; object-fit: contain !important; object-position: left center !important; }
-  .header-center { position: absolute !important; left: 132px !important; right: 48px !important; top: 0 !important; width: auto !important; height: 64px !important; overflow: hidden; display: flex; align-items: center; }
-  .header-center h1 { display: block !important; color: #008d45 !important; font-size: 15px !important; font-weight: 900 !important; line-height: 1 !important; white-space: nowrap !important; text-align: left !important; letter-spacing: .2px !important; }
+  .header-left {
+    position: relative !important;
+    z-index: 1 !important;
+    width: auto !important;
+    display: flex !important;
+    align-items: center;
+    padding-left: 0 !important;
+  }
+  .logo-left {
+    width: 112px !important;
+    height: 52px !important;
+    object-fit: contain !important;
+    object-position: left center !important;
+  }
+  .header-center {
+    position: relative !important;
+    left: auto !important;
+    right: auto !important;
+    top: auto !important;
+    z-index: 20 !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    height: 52px !important;
+    padding-left: 6px !important;
+    overflow: visible !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+  }
+  .header-center h1 {
+    display: block !important;
+    position: static !important;
+    top: auto !important;
+    transform: none !important;
+    z-index: 21 !important;
+    color: #008d45 !important;
+    font-size: 15px !important;
+    font-weight: 900 !important;
+    line-height: 1.1 !important;
+    white-space: nowrap !important;
+    text-align: left !important;
+    letter-spacing: .2px !important;
+  }
   .header-center .marquee-wrapper { display: none !important; }
-  .header-right { width: 42px !important; height: 52px !important; display: flex !important; align-items: center !important; justify-content: flex-end !important; gap: 0 !important; margin-right: 0 !important; }
+  .header-right {
+    position: relative !important;
+    z-index: 20 !important;
+    width: 42px !important;
+    height: 52px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: flex-end !important;
+    gap: 0 !important;
+    margin-right: 0 !important;
+  }
   .header-notification, .balance-mini { display: none !important; }
   .menu-toggle { width: 23px !important; height: 19px !important; }
   .menu-toggle span { height: 2px !important; background: #20262d !important; }

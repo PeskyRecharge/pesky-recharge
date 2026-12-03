@@ -9,8 +9,40 @@ const chatInput = document.getElementById("chatInput");
 const sendBtn = document.getElementById("sendBtn");
 const chatWith = document.getElementById("chatWith");
 
+const DISMISSED_KEY = "dismissedChatUsers";
+
 let selectedUserId = null;
 let userElements = {}; // store li elements by user_id
+const renderedMessageKeys = new Set();
+
+function getDismissedUsers() {
+  try {
+    return JSON.parse(localStorage.getItem(DISMISSED_KEY) || "{}");
+  } catch (e) {
+    return {};
+  }
+}
+
+function setUserDismissed(userId, dismissed) {
+  if (!userId) return;
+  const map = getDismissedUsers();
+  if (dismissed) {
+    map[userId] = true;
+  } else {
+    delete map[userId];
+  }
+  localStorage.setItem(DISMISSED_KEY, JSON.stringify(map));
+}
+
+function getMessageKey(msg) {
+  if (msg && msg.id != null) {
+    return `id:${msg.id}`;
+  }
+  const timeBucket = msg && msg.created_at
+    ? Math.floor(new Date(msg.created_at).getTime() / 2000)
+    : 0;
+  return `local:${msg.sender || ""}:${msg.message || ""}:${timeBucket}`;
+}
 
 // Load users who have chatted
 async function loadUsers() {
@@ -24,7 +56,12 @@ async function loadUsers() {
     return;
   }
 
-  const uniqueIds = [...new Set(chatUsers.map(c => c.user_id))];
+  const dismissed = getDismissedUsers();
+  const uniqueIds = [...new Set((chatUsers || []).map(c => c.user_id))].filter(
+    id => id && !dismissed[id]
+  );
+
+  userElements = {};
 
   if (uniqueIds.length === 0) {
     userList.innerHTML = "<li>No chat users yet</li>";
@@ -43,7 +80,7 @@ async function loadUsers() {
 
   // Render list
   userList.innerHTML = "";
-  customers.forEach(user => {
+  (customers || []).forEach(user => {
     const li = document.createElement("li");
     li.style.display = "flex";
     li.style.justifyContent = "space-between";
@@ -55,6 +92,7 @@ async function loadUsers() {
     emailSpan.style.cursor = "pointer";
     emailSpan.addEventListener("click", () => {
       selectedUserId = user.auth_id;
+      setUserDismissed(user.auth_id, false);
       chatWith.textContent = `Chat with ${user.email}`;
       loadMessages();
 
@@ -63,7 +101,7 @@ async function loadUsers() {
       if (badge) badge.remove();
     });
 
-    // Delete button (clears admin messages only)
+    // Delete button (clears admin messages and hides user until new message)
     const delBtn = document.createElement("button");
     delBtn.textContent = "Delete";
     delBtn.style.marginLeft = "10px";
@@ -91,11 +129,15 @@ async function loadUsers() {
         return;
       }
 
+      setUserDismissed(user.auth_id, true);
       li.remove();
+      delete userElements[user.auth_id];
+
       if (selectedUserId === user.auth_id) {
         selectedUserId = null;
         chatWith.textContent = "No user selected";
         chatMessages.innerHTML = "";
+        renderedMessageKeys.clear();
       }
     });
 
@@ -114,7 +156,7 @@ async function loadMessages() {
 
   const { data, error } = await supabaseClient
     .from("chats")
-    .select("sender, message, created_at")
+    .select("id, sender, message, created_at")
     .eq("user_id", selectedUserId)
     .order("created_at", { ascending: true });
 
@@ -124,12 +166,19 @@ async function loadMessages() {
   }
 
   chatMessages.innerHTML = "";
-  data.forEach(msg => renderMessage(msg));
+  renderedMessageKeys.clear();
+  (data || []).forEach(msg => renderMessage(msg));
   chatMessages.scrollTop = chatMessages.scrollHeight;
 }
 
-// Render message with timestamp
+// Render message with timestamp (avoids duplicates)
 function renderMessage(msg) {
+  const key = getMessageKey(msg);
+  if (renderedMessageKeys.has(key)) {
+    return;
+  }
+  renderedMessageKeys.add(key);
+
   const div = document.createElement("div");
   div.classList.add("message", msg.sender);
 
@@ -145,17 +194,25 @@ sendBtn.addEventListener("click", async () => {
   const text = chatInput.value.trim();
   if (!text) return;
 
-  const tempMsg = { sender: "admin", message: text, created_at: new Date().toISOString() };
+  const nowIso = new Date().toISOString();
+  const tempMsg = { sender: "admin", message: text, created_at: nowIso };
   renderMessage(tempMsg);
   chatMessages.scrollTop = chatMessages.scrollHeight;
   chatInput.value = "";
 
-  const { error } = await supabaseClient
+  const { data, error } = await supabaseClient
     .from("chats")
-    .insert([{ user_id: selectedUserId, sender: "admin", message: text }]);
+    .insert([{ user_id: selectedUserId, sender: "admin", message: text }])
+    .select("id, sender, message, created_at")
+    .single();
 
   if (error) {
     console.error("Send error:", error);
+    return;
+  }
+
+  if (data && data.id != null) {
+    renderedMessageKeys.add(`id:${data.id}`);
   }
 });
 
@@ -165,31 +222,32 @@ supabaseClient
   .on(
     "postgres_changes",
     { event: "INSERT", schema: "public", table: "chats" },
-    payload => {
-      const msg = payload.new;
+    async payload => {
+      const msg = payload.new || {};
+      if (!msg.user_id) return;
 
-      // Update user list if new user appears
-      loadUsers();
+      if (msg.sender !== "admin") {
+        setUserDismissed(msg.user_id, false);
+      }
 
-      // If currently chatting with this user, show instantly
+      await loadUsers();
+
+      // If currently chatting with this user, show once
       if (selectedUserId && msg.user_id === selectedUserId) {
         renderMessage(msg);
         chatMessages.scrollTop = chatMessages.scrollHeight;
-      } else {
-        // Add "New message" badge beside user email
+      } else if (msg.sender !== "admin") {
         const li = userElements[msg.user_id];
-        if (li && msg.sender === "user") {
-          if (!li.querySelector(".badge")) {
-            const badge = document.createElement("span");
-            badge.textContent = "New message";
-            badge.className = "badge";
-            badge.style.background = "#0078d7";
-            badge.style.color = "white";
-            badge.style.padding = "2px 6px";
-            badge.style.borderRadius = "4px";
-            badge.style.marginLeft = "10px";
-            li.appendChild(badge);
-          }
+        if (li && !li.querySelector(".badge")) {
+          const badge = document.createElement("span");
+          badge.textContent = "New message";
+          badge.className = "badge";
+          badge.style.background = "#0078d7";
+          badge.style.color = "white";
+          badge.style.padding = "2px 6px";
+          badge.style.borderRadius = "4px";
+          badge.style.marginLeft = "10px";
+          li.appendChild(badge);
         }
       }
     }
