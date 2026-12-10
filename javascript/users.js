@@ -20,16 +20,10 @@ const metricActiveUsers = document.getElementById("metricActiveUsers");
 const metricTotalBalance = document.getElementById("metricTotalBalance");
 const metricSuspendedUsers = document.getElementById("metricSuspendedUsers");
 
-// Pagination Controls
-const prevPageBtn = document.getElementById("prevPageBtn");
-const nextPageBtn = document.getElementById("nextPageBtn");
-const currentPageDisplay = document.getElementById("currentPageDisplay");
-
 // State
 let rawUsersDataset = [];
 let filteredUsersDataset = [];
-let currentPage = 1;
-const itemsPerPage = 10;
+const userFetchBatchSize = 1000;
 
 // =========================================================
 // DATA FETCH ENGINE (Targeting 'customers')
@@ -38,14 +32,25 @@ async function loadUserRecords() {
   renderLoadingState();
 
   try {
-    const { data, error } = await db
-      .from("customers")
-      .select("*")
-      .order("created_at", { ascending: false });
+    const records = [];
+    let start = 0;
 
-    if (error) throw error;
+    while (true) {
+      const { data, error } = await db
+        .from("customers")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(start, start + userFetchBatchSize - 1);
 
-    rawUsersDataset = data || [];
+      if (error) throw error;
+
+      records.push(...(data || []));
+      if (!data || data.length < userFetchBatchSize) break;
+      start += userFetchBatchSize;
+    }
+
+    rawUsersDataset = records;
     computeMetrics(rawUsersDataset);
     applyFiltersAndSort();
   } catch (err) {
@@ -126,16 +131,14 @@ function applyFiltersAndSort() {
     return 0;
   });
 
-  currentPage = 1;
-  renderPaginatedTable();
+  renderUserTable();
 }
 
 // =========================================================
 // TABLE RENDERER
 // =========================================================
-function renderPaginatedTable() {
+function renderUserTable() {
   const totalItems = filteredUsersDataset.length;
-  const totalPages = Math.ceil(totalItems / itemsPerPage) || 1;
 
   if (totalItems === 0) {
     userTableBody.innerHTML = `
@@ -147,15 +150,11 @@ function renderPaginatedTable() {
           </div>
         </td>
       </tr>`;
-    updatePaginationUI(0, 0, 1, 1);
+    recordCountInfo.innerHTML = `Showing <strong>0</strong> of <strong>${rawUsersDataset.length.toLocaleString()}</strong> user accounts`;
     return;
   }
 
-  const startIndex = (currentPage - 1) * itemsPerPage;
-  const endIndex = Math.min(startIndex + itemsPerPage, totalItems);
-  const currentSlice = filteredUsersDataset.slice(startIndex, endIndex);
-
-  userTableBody.innerHTML = currentSlice
+  userTableBody.innerHTML = filteredUsersDataset
     .map((user) => {
       const surname = user.surname || '';
       const otherName = user.other_name || '';
@@ -208,15 +207,7 @@ function renderPaginatedTable() {
     })
     .join("");
 
-  updatePaginationUI(startIndex + 1, endIndex, totalItems, totalPages);
-}
-
-function updatePaginationUI(start, end, total, totalPages) {
-  recordCountInfo.innerHTML = `Showing <strong>${start} - ${end}</strong> of <strong>${total}</strong> customers`;
-  currentPageDisplay.innerText = `Page ${currentPage} of ${totalPages}`;
-
-  prevPageBtn.disabled = currentPage <= 1;
-  nextPageBtn.disabled = currentPage >= totalPages;
+  recordCountInfo.innerHTML = `Showing <strong>${totalItems.toLocaleString()}</strong> of <strong>${rawUsersDataset.length.toLocaleString()}</strong> user accounts`;
 }
 
 function renderLoadingState() {
@@ -280,21 +271,6 @@ refreshDataBtn.addEventListener("click", () => {
   loadUserRecords().finally(() => {
     setTimeout(() => refreshDataBtn.querySelector("i").classList.remove("fa-spin"), 600);
   });
-});
-
-prevPageBtn.addEventListener("click", () => {
-  if (currentPage > 1) {
-    currentPage--;
-    renderPaginatedTable();
-  }
-});
-
-nextPageBtn.addEventListener("click", () => {
-  const totalPages = Math.ceil(filteredUsersDataset.length / itemsPerPage);
-  if (currentPage < totalPages) {
-    currentPage++;
-    renderPaginatedTable();
-  }
 });
 
 document.addEventListener("DOMContentLoaded", loadUserRecords);

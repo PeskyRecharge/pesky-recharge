@@ -22,13 +22,7 @@ const SELECT_FIELDS = [
   "created_at",
 ].join(", ");
 
-const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-  auth: {
-    persistSession: false,
-    autoRefreshToken: false,
-    detectSessionInUrl: false,
-  },
-});
+const db = window.peskyAdminClient || window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 const refreshBtn = document.getElementById("refreshBtn");
 const liveCounter = document.getElementById("liveCounter");

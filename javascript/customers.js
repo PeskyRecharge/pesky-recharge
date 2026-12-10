@@ -20,11 +20,6 @@ const metricTotalBalance = document.getElementById("metricTotalBalance");
 const metricGenderRatio = document.getElementById("metricGenderRatio");
 const metricActiveTransactors = document.getElementById("metricActiveTransactors");
 
-// Pagination Controls
-const prevPageBtn = document.getElementById("prevPageBtn");
-const nextPageBtn = document.getElementById("nextPageBtn");
-const currentPageDisplay = document.getElementById("currentPageDisplay");
-
 // Modal Controls
 const customerModal = document.getElementById("customerModal");
 const closeModalBtn = document.getElementById("closeModalBtn");
@@ -33,8 +28,7 @@ const modalContent = document.getElementById("modalContent");
 // State
 let rawCustomersDataset = [];
 let filteredCustomersDataset = [];
-let currentPage = 1;
-const itemsPerPage = 10;
+const customerFetchBatchSize = 1000;
 
 // =========================================================
 // DATA FETCH ENGINE
@@ -43,14 +37,25 @@ async function fetchCustomerRecords() {
   renderLoadingState();
 
   try {
-    const { data, error } = await db
-      .from("customers")
-      .select("*")
-      .order("created_at", { ascending: false });
+    const records = [];
+    let start = 0;
 
-    if (error) throw error;
+    while (true) {
+      const { data, error } = await db
+        .from("customers")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(start, start + customerFetchBatchSize - 1);
 
-    rawCustomersDataset = data || [];
+      if (error) throw error;
+
+      records.push(...(data || []));
+      if (!data || data.length < customerFetchBatchSize) break;
+      start += customerFetchBatchSize;
+    }
+
+    rawCustomersDataset = records;
     computeMetrics(rawCustomersDataset);
     applyFiltersAndSort();
   } catch (err) {
@@ -139,16 +144,14 @@ function applyFiltersAndSort() {
     return 0;
   });
 
-  currentPage = 1;
-  renderPaginatedTable();
+  renderCustomerTable();
 }
 
 // =========================================================
 // TABLE RENDER ENGINE
 // =========================================================
-function renderPaginatedTable() {
+function renderCustomerTable() {
   const totalItems = filteredCustomersDataset.length;
-  const totalPages = Math.ceil(totalItems / itemsPerPage) || 1;
 
   if (totalItems === 0) {
     customerTableBody.innerHTML = `
@@ -160,15 +163,11 @@ function renderPaginatedTable() {
           </div>
         </td>
       </tr>`;
-    updatePaginationUI(0, 0, 1, 1);
+    recordCountInfo.innerHTML = `Showing <strong>0</strong> of <strong>${rawCustomersDataset.length.toLocaleString()}</strong> customers`;
     return;
   }
 
-  const startIndex = (currentPage - 1) * itemsPerPage;
-  const endIndex = Math.min(startIndex + itemsPerPage, totalItems);
-  const currentSlice = filteredCustomersDataset.slice(startIndex, endIndex);
-
-  customerTableBody.innerHTML = currentSlice
+  customerTableBody.innerHTML = filteredCustomersDataset
     .map((item) => {
       const surname = item.surname || "";
       const otherName = item.other_name || "";
@@ -221,15 +220,7 @@ function renderPaginatedTable() {
     })
     .join("");
 
-  updatePaginationUI(startIndex + 1, endIndex, totalItems, totalPages);
-}
-
-function updatePaginationUI(start, end, total, totalPages) {
-  recordCountInfo.innerHTML = `Showing <strong>${start} - ${end}</strong> of <strong>${total}</strong> customers`;
-  currentPageDisplay.innerText = `Page ${currentPage} of ${totalPages}`;
-
-  prevPageBtn.disabled = currentPage <= 1;
-  nextPageBtn.disabled = currentPage >= totalPages;
+  recordCountInfo.innerHTML = `Showing <strong>${totalItems.toLocaleString()}</strong> of <strong>${rawCustomersDataset.length.toLocaleString()}</strong> customers`;
 }
 
 function renderLoadingState() {
@@ -352,21 +343,6 @@ refreshDataBtn.addEventListener("click", () => {
   fetchCustomerRecords().finally(() => {
     setTimeout(() => refreshDataBtn.querySelector("i").classList.remove("fa-spin"), 600);
   });
-});
-
-prevPageBtn.addEventListener("click", () => {
-  if (currentPage > 1) {
-    currentPage--;
-    renderPaginatedTable();
-  }
-});
-
-nextPageBtn.addEventListener("click", () => {
-  const totalPages = Math.ceil(filteredCustomersDataset.length / itemsPerPage);
-  if (currentPage < totalPages) {
-    currentPage++;
-    renderPaginatedTable();
-  }
 });
 
 document.addEventListener("DOMContentLoaded", fetchCustomerRecords);

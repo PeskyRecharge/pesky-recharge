@@ -21,17 +21,33 @@ const metricTotalCount = document.getElementById("metricTotalCount");
 const metricCompletedCount = document.getElementById("metricCompletedCount");
 const metricPendingCount = document.getElementById("metricPendingCount");
 
-// Pagination Controls
-const prevPageBtn = document.getElementById("prevPageBtn");
-const nextPageBtn = document.getElementById("nextPageBtn");
-const currentPageDisplay = document.getElementById("currentPageDisplay");
-
 // State
 let rawDepositsDataset = [];
 let customerMap = {}; // Maps auth_id/user_id to customer details
 let filteredDepositsDataset = [];
-let currentPage = 1;
-const itemsPerPage = 10;
+const fetchBatchSize = 1000;
+
+async function fetchAllRows(tableName, columns = "*") {
+  const records = [];
+  let start = 0;
+
+  while (true) {
+    const { data, error } = await db
+      .from(tableName)
+      .select(columns)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(start, start + fetchBatchSize - 1);
+
+    if (error) throw error;
+
+    records.push(...(data || []));
+    if (!data || data.length < fetchBatchSize) break;
+    start += fetchBatchSize;
+  }
+
+  return records;
+}
 
 // =========================================================
 // DATA FETCH ENGINE
@@ -41,26 +57,23 @@ async function fetchDepositData() {
 
   try {
     // 1. Fetch all deposits ordered by creation time
-    const { data: deposits, error: depositError } = await db
-      .from("deposits")
-      .select("*")
-      .order("created_at", { ascending: false });
-
-    if (depositError) throw depositError;
+    const deposits = await fetchAllRows("deposits");
 
     // 2. Fetch customer registry to resolve user_id into names/emails
-    const { data: customers } = await db.from("customers").select("*");
-    if (customers) {
-      customers.forEach((c) => {
-        const full = `${c.surname || ""} ${c.other_name || ""}`.trim();
-        customerMap[c.auth_id || c.id || c.user_id] = {
-          name: full || "Unnamed Customer",
-          email: c.email || "",
-        };
-      });
-    }
+    const customers = await fetchAllRows(
+      "customers",
+      "id, auth_id, user_id, surname, other_name, email, created_at",
+    );
+    customerMap = {};
+    customers.forEach((c) => {
+      const full = `${c.surname || ""} ${c.other_name || ""}`.trim();
+      customerMap[c.auth_id || c.id || c.user_id] = {
+        name: full || "Unnamed Customer",
+        email: c.email || "",
+      };
+    });
 
-    rawDepositsDataset = deposits || [];
+    rawDepositsDataset = deposits;
     computeMetrics(rawDepositsDataset);
     applyFiltersAndSort();
   } catch (err) {
@@ -147,16 +160,14 @@ function applyFiltersAndSort() {
     return 0;
   });
 
-  currentPage = 1;
-  renderPaginatedTable();
+  renderDepositTable();
 }
 
 // =========================================================
 // TABLE RENDER ENGINE
 // =========================================================
-function renderPaginatedTable() {
+function renderDepositTable() {
   const totalItems = filteredDepositsDataset.length;
-  const totalPages = Math.ceil(totalItems / itemsPerPage) || 1;
 
   if (totalItems === 0) {
     depositTableBody.innerHTML = `
@@ -168,15 +179,11 @@ function renderPaginatedTable() {
           </div>
         </td>
       </tr>`;
-    updatePaginationUI(0, 0, 1, 1);
+    recordCountInfo.innerHTML = `Showing <strong>0</strong> of <strong>${rawDepositsDataset.length.toLocaleString()}</strong> deposit records`;
     return;
   }
 
-  const startIndex = (currentPage - 1) * itemsPerPage;
-  const endIndex = Math.min(startIndex + itemsPerPage, totalItems);
-  const currentSlice = filteredDepositsDataset.slice(startIndex, endIndex);
-
-  depositTableBody.innerHTML = currentSlice
+  depositTableBody.innerHTML = filteredDepositsDataset
     .map((item) => {
       const id = item.id || "--";
       const ref = item.reference || "N/A";
@@ -231,7 +238,7 @@ function renderPaginatedTable() {
     })
     .join("");
 
-  updatePaginationUI(startIndex + 1, endIndex, totalItems, totalPages);
+  recordCountInfo.innerHTML = `Showing <strong>${totalItems.toLocaleString()}</strong> of <strong>${rawDepositsDataset.length.toLocaleString()}</strong> deposit records`;
 }
 
 function formatDate(isoStr) {
@@ -243,14 +250,6 @@ function formatDate(isoStr) {
     hour: "2-digit",
     minute: "2-digit",
   });
-}
-
-function updatePaginationUI(start, end, total, totalPages) {
-  recordCountInfo.innerHTML = `Showing <strong>${start} - ${end}</strong> of <strong>${total}</strong> deposit records`;
-  currentPageDisplay.innerText = `Page ${currentPage} of ${totalPages}`;
-
-  prevPageBtn.disabled = currentPage <= 1;
-  nextPageBtn.disabled = currentPage >= totalPages;
 }
 
 function renderLoadingState() {
@@ -311,21 +310,6 @@ refreshDataBtn.addEventListener("click", () => {
   fetchDepositData().finally(() => {
     setTimeout(() => refreshDataBtn.querySelector("i").classList.remove("fa-spin"), 600);
   });
-});
-
-prevPageBtn.addEventListener("click", () => {
-  if (currentPage > 1) {
-    currentPage--;
-    renderPaginatedTable();
-  }
-});
-
-nextPageBtn.addEventListener("click", () => {
-  const totalPages = Math.ceil(filteredDepositsDataset.length / itemsPerPage);
-  if (currentPage < totalPages) {
-    currentPage++;
-    renderPaginatedTable();
-  }
 });
 
 document.addEventListener("DOMContentLoaded", fetchDepositData);

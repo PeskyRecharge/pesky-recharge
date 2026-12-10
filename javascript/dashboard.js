@@ -1,15 +1,27 @@
+window.initializeDashboard = function initializeDashboard() {
+const cleanupCallbacks = [];
+const channels = [];
+let isActive = true;
+
+function addListener(target, eventName, handler, options) {
+  target.addEventListener(eventName, handler, options);
+  cleanupCallbacks.push(() => target.removeEventListener(eventName, handler, options));
+}
+
 // Redirect when clicking mini balance (top bar)
 const balanceMini = document.getElementById("balanceMini");
 if (balanceMini) {
-  balanceMini.addEventListener("click", () => {
-    window.location.href = "deposit.html";
+  addListener(balanceMini, "click", () => {
+    window.navigateTo("deposit.html");
   });
 }
 
 // Supabase setup
 const supabaseUrl = "https://beyykzogvaemjvecbzkf.supabase.co";
 const supabaseKey = "sb_publishable_JDxS16gwlyg9SxF0T2owYg_KKZqE9Gy";
-const supabaseClient = window.supabase.createClient(supabaseUrl, supabaseKey);
+const supabaseClient =
+  window.peskySupabaseClient ||
+  window.supabase.createClient(supabaseUrl, supabaseKey);
 
 const dashboardGreetingKey = "pesky-dashboard-greeting-done";
 const SUSPENDED_BLOCK_MESSAGE = "Your account has been suspended. Contact customer support for assistance.";
@@ -57,7 +69,7 @@ async function kickOutIfSuspended(customerOrAuthUserId) {
   }
 
   const encodedMsg = encodeURIComponent(SUSPENDED_BLOCK_MESSAGE);
-  window.location.replace(`login.html?blocked=1&msg=${encodedMsg}`);
+  window.navigateTo(`login.html?blocked=1&msg=${encodedMsg}`, { replace: true });
   return true;
 }
 
@@ -100,13 +112,13 @@ async function getDashboardUser() {
 
     if (error) {
       console.error("Session error:", error);
-      window.location.href = "login.html";
+      window.navigateTo("login.html", { replace: true });
       return;
     }
 
     if (!data || !data.session || !data.session.user) {
       console.log("No active login session.");
-      window.location.href = "login.html";
+      window.navigateTo("login.html", { replace: true });
       return;
     }
 
@@ -115,12 +127,12 @@ async function getDashboardUser() {
     await loadDashboardAccount();
   } catch (error) {
     console.error("Get user error:", error);
-    window.location.href = "login.html";
+    window.navigateTo("login.html", { replace: true });
   }
 }
 
 async function loadDashboardProfileName() {
-  if (!currentDashboardUser) return;
+  if (!isActive || !currentDashboardUser) return;
 
   const { data, error } = await supabaseClient
     .from("customers")
@@ -155,7 +167,7 @@ async function loadDashboardProfileName() {
 async function loadDashboardAccount() {
   const { data: userData, error: userError } = await supabaseClient.auth.getUser();
   if (userError || !userData?.user) {
-    window.location.href = "login.html";
+    window.navigateTo("login.html", { replace: true });
     return;
   }
 
@@ -180,7 +192,7 @@ async function loadDashboardAccount() {
 }
 
 function listenForAccountSuspension() {
-  supabaseClient
+  const channel = supabaseClient
     .channel("public:customers-suspension")
     .on(
       "postgres_changes",
@@ -197,9 +209,11 @@ function listenForAccountSuspension() {
       }
     )
     .subscribe();
+  channels.push(channel);
 }
 
 function updateDashboardBalance() {
+  if (!isActive) return;
   const formattedBalance = `₦${Number(dashboardBalance || 0).toFixed(2)}`;
   const walletBalanceEl = document.getElementById("walletBalance");
   const balanceEl = document.getElementById("dashboardBalance");
@@ -212,26 +226,13 @@ async function loadDashboardData() {
 }
 
 loadDashboardData();
-setInterval(loadDashboardData, 10000);
-
-// Drawer behavior is initialized by the page-level handler in dashboard.html.
-const menuToggle = document.getElementById("menuToggle");
-const drawer = document.getElementById("drawer");
-
-document.addEventListener("click", (event) => {
-  if (drawer && drawer.classList.contains("open")) {
-    const isClickInside = drawer.contains(event.target) || (menuToggle && menuToggle.contains(event.target));
-    if (!isClickInside) {
-      drawer.classList.remove("open");
-      if (menuToggle) menuToggle.setAttribute("aria-expanded", "false");
-    }
-  }
-});
+const dashboardRefreshTimer = setInterval(loadDashboardData, 10000);
+cleanupCallbacks.push(() => clearInterval(dashboardRefreshTimer));
 
 // Logout button logic
 const logoutBtn = document.getElementById("logoutBtn");
 if (logoutBtn) {
-  logoutBtn.addEventListener("click", async () => {
+  addListener(logoutBtn, "click", async () => {
     try {
       sessionStorage.removeItem(dashboardGreetingKey);
     } catch (error) {
@@ -239,7 +240,8 @@ if (logoutBtn) {
     }
 
     await supabaseClient.auth.signOut({ scope: "global" });
-    window.location.href = "index.html";
+    window.history.pushState({}, "", "index.html");
+    window.dispatchEvent(new PopStateEvent("popstate"));
   });
 }
 
@@ -259,17 +261,8 @@ function nextSlide() {
   showSlide(currentSlide);
 }
 
-setInterval(nextSlide, 4000);
-
-// ====================================================
-// 1. REGISTER SERVICE WORKER & REQUEST PERMISSION
-// ====================================================
-
-if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("/sw.js")
-    .then(() => console.log("Service Worker registered"))
-    .catch((err) => console.error("SW registration error:", err));
-}
+const heroSliderTimer = setInterval(nextSlide, 4000);
+cleanupCallbacks.push(() => clearInterval(heroSliderTimer));
 
 let dashboardNotificationUserId = null;
 
@@ -346,7 +339,7 @@ async function updateNotificationCount() {
 }
 
 function listenForNewNotifications() {
-  supabaseClient
+  const channel = supabaseClient
     .channel("public:notifications")
     .on(
       "postgres_changes",
@@ -358,20 +351,19 @@ function listenForNewNotifications() {
       }
     )
     .subscribe();
+  channels.push(channel);
 }
 
-window.addEventListener("storage", (event) => {
+addListener(window, "storage", (event) => {
   if (event.key === notificationReadStorageKey) {
     updateNotificationCount();
   }
 });
 
-document.addEventListener("DOMContentLoaded", () => {
-  listenForAccountSuspension();
-  requestNotificationPermissionOnLogin();
-  listenForNewNotifications();
-  updateNotificationCount();
-});
+listenForAccountSuspension();
+requestNotificationPermissionOnLogin();
+listenForNewNotifications();
+updateNotificationCount();
 
 // ============================================
 // PWA INSTALL BANNER CONTROLLER (WITH SKIP/DISMISS)
@@ -388,7 +380,7 @@ if (pwaBanner && isInstalled) {
   pwaBanner.style.display = "none";
 }
 
-window.addEventListener("beforeinstallprompt", (e) => {
+addListener(window, "beforeinstallprompt", (e) => {
   e.preventDefault();
   deferredPrompt = e;
 
@@ -400,7 +392,7 @@ window.addEventListener("beforeinstallprompt", (e) => {
 });
 
 if (installBtn) {
-  installBtn.addEventListener("click", async () => {
+  addListener(installBtn, "click", async () => {
     if (!deferredPrompt) {
       window.alert("To install PESKY RECHARGE, open your browser menu and choose Install app or Add to Home Screen.");
       return;
@@ -420,7 +412,7 @@ if (installBtn) {
 }
 
 if (closeBtn) {
-  closeBtn.addEventListener("click", () => {
+  addListener(closeBtn, "click", () => {
     if (pwaBanner) {
       pwaBanner.style.display = "none";
       localStorage.setItem("pwaBannerSkipped", "true");
@@ -428,9 +420,20 @@ if (closeBtn) {
   });
 }
 
-window.addEventListener("appinstalled", () => {
+addListener(window, "appinstalled", () => {
   console.log("App was successfully installed!");
   if (pwaBanner) {
     pwaBanner.style.display = "none";
   }
 });
+
+return () => {
+  isActive = false;
+  cleanupCallbacks.forEach((cleanup) => cleanup());
+  channels.forEach((channel) => {
+    supabaseClient.removeChannel(channel).catch((error) => {
+      console.error("Unable to unsubscribe from dashboard updates:", error);
+    });
+  });
+};
+};

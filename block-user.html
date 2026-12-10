@@ -169,19 +169,8 @@
         </table>
       </div>
 
-      <footer class="pagination-bar">
-        <div id="recordCountInfo" class="record-count">Showing <strong>0 - 0</strong> of <strong>0</strong> customers</div>
-        <div class="pagination-controls">
-          <button id="prevPageBtn" class="btn btn-secondary btn-sm" type="button" disabled>
-            <i class="fa-solid fa-chevron-left"></i>
-            <span>Prev</span>
-          </button>
-          <span id="currentPageDisplay" class="page-indicator">Page 1 of 1</span>
-          <button id="nextPageBtn" class="btn btn-secondary btn-sm" type="button" disabled>
-            <span>Next</span>
-            <i class="fa-solid fa-chevron-right"></i>
-          </button>
-        </div>
+      <footer class="list-footer">
+        <div id="recordCountInfo" class="record-count">Showing <strong>0</strong> of <strong>0</strong> customers</div>
       </footer>
     </section>
 
@@ -226,6 +215,6 @@
 
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
-  <script src="javascript/block-user.js"></script>
+  <script src="javascript/admin-guard.js" data-app-script="javascript/block-user.js" data-page-key="block-user.html"></script>
 </body>
 </html>

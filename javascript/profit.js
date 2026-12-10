@@ -7,17 +7,9 @@ const HUNDRED_NAIRA_PROFIT = 1;
 const winRef = window;
 
 const profitDb =
+  winRef.peskyAdminClient ||
   winRef.peskyAdminProfitDb ||
-  (winRef.peskyAdminProfitDb = winRef.supabase.createClient(
-    PROFIT_SB_URL,
-    PROFIT_SB_KEY,
-    {
-      auth: {
-        storageKey: "pesky-admin-profit-auth",
-        persistSession: false,
-      },
-    }
-  ));
+  (winRef.peskyAdminProfitDb = winRef.supabase.createClient(PROFIT_SB_URL, PROFIT_SB_KEY));
 
 /** @type {any} */
 let adminUser = null;
@@ -336,14 +328,31 @@ function getPeriodTitle(period) {
 
 document.addEventListener("DOMContentLoaded", async () => {
   bindEvents();
-  // Ensure fresh email/password authentication every time the page is opened
   try {
-    await profitDb.auth.signOut();
-  } catch {
-    // Ignore signOut errors when no session exists
+    const { data: sessionData, error: sessionError } = await profitDb.auth.getSession();
+    if (sessionError) throw sessionError;
+    if (!sessionData.session) {
+      showAuthGate();
+      return;
+    }
+
+    const { data: isAdmin, error: adminError } = await profitDb.rpc("is_admin");
+    if (adminError) throw adminError;
+    if (isAdmin !== true) {
+      await profitDb.auth.signOut();
+      showAuthGate();
+      setAuthError("You are not an admin.");
+      return;
+    }
+
+    adminUser = sessionData.session.user;
+    showProfitDashboard();
+    await refreshProfitData();
+  } catch (error) {
+    console.error("Unable to verify profit page admin access:", error);
+    showAuthGate();
+    setAuthError("Unable to verify admin access. Apply the admin access migration and try again.");
   }
-  adminUser = null;
-  showAuthGate();
 });
 
 async function refreshProfitData() {
@@ -534,6 +543,14 @@ function bindEvents() {
 
         if (error || !data || !data.user) {
           setAuthError(error?.message || "Invalid email or password.");
+          return;
+        }
+
+        const { data: isAdmin, error: adminError } = await profitDb.rpc("is_admin");
+        if (adminError) throw adminError;
+        if (isAdmin !== true) {
+          await profitDb.auth.signOut();
+          setAuthError("You are not an admin.");
           return;
         }
 

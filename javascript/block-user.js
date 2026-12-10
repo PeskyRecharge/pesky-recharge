@@ -1,13 +1,7 @@
 // @ts-nocheck
 const SUPABASE_URL = "https://beyykzogvaemjvecbzkf.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_JDxS16gwlyg9SxF0T2owYg_KKZqE9Gy";
-const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-  auth: {
-    persistSession: false,
-    autoRefreshToken: false,
-    detectSessionInUrl: false,
-  },
-});
+const db = window.peskyAdminClient || window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 const authGateSection = document.getElementById("authGateSection");
 const adminShell = document.getElementById("adminShell");
@@ -32,10 +26,6 @@ const metricActiveUsers = document.getElementById("metricActiveUsers");
 const metricTotalBalance = document.getElementById("metricTotalBalance");
 const metricSuspendedUsers = document.getElementById("metricSuspendedUsers");
 
-const prevPageBtn = document.getElementById("prevPageBtn");
-const nextPageBtn = document.getElementById("nextPageBtn");
-const currentPageDisplay = document.getElementById("currentPageDisplay");
-
 const auditLogList = document.getElementById("auditLogList");
 const clearLogBtn = document.getElementById("clearLogBtn");
 const blockModal = document.getElementById("blockModal");
@@ -48,8 +38,7 @@ const toastContainer = document.getElementById("toastContainer");
 
 let rawUsersDataset = [];
 let filteredUsersDataset = [];
-let currentPage = 1;
-const itemsPerPage = 10;
+const userFetchBatchSize = 1000;
 const busyUserIds = new Set();
 let pendingBlockContext = null;
 
@@ -115,16 +104,25 @@ async function loadUserRecords() {
   renderLoadingState();
 
   try {
-    const { data, error } = await db
-      .from("customers")
-      .select("*")
-      .order("created_at", { ascending: false });
+    const records = [];
+    let start = 0;
 
-    if (error) {
-      throw error;
+    while (true) {
+      const { data, error } = await db
+        .from("customers")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(start, start + userFetchBatchSize - 1);
+
+      if (error) throw error;
+
+      records.push(...(data || []));
+      if (!data || data.length < userFetchBatchSize) break;
+      start += userFetchBatchSize;
     }
 
-    rawUsersDataset = Array.isArray(data) ? data : [];
+    rawUsersDataset = records;
     computeMetrics(rawUsersDataset);
     applyFiltersAndSort();
   } catch (err) {
@@ -216,18 +214,15 @@ function applyFiltersAndSort() {
     return 0;
   });
 
-  currentPage = 1;
-  renderPaginatedTable();
+  renderUserTable();
 }
 
-function renderPaginatedTable() {
+function renderUserTable() {
   if (!userTableBody) {
     return;
   }
 
   const totalItems = filteredUsersDataset.length;
-  const totalPages = Math.ceil(totalItems / itemsPerPage) || 1;
-
   if (totalItems === 0) {
     userTableBody.innerHTML =
       "<tr>" +
@@ -238,15 +233,13 @@ function renderPaginatedTable() {
       "</div>" +
       "</td>" +
       "</tr>";
-    updatePaginationUI(0, 0, 1, 1);
+    if (recordCountInfo) {
+      recordCountInfo.innerHTML = `Showing <strong>0</strong> of <strong>${rawUsersDataset.length.toLocaleString()}</strong> customers`;
+    }
     return;
   }
 
-  const startIndex = (currentPage - 1) * itemsPerPage;
-  const endIndex = Math.min(startIndex + itemsPerPage, totalItems);
-  const currentSlice = filteredUsersDataset.slice(startIndex, endIndex);
-
-  userTableBody.innerHTML = currentSlice
+  userTableBody.innerHTML = filteredUsersDataset
     .map((user) => {
       const surname = String(user.surname || "");
       const otherName = String(user.other_name || "");
@@ -325,7 +318,9 @@ function renderPaginatedTable() {
     .join("");
 
   bindSwitchListeners();
-  updatePaginationUI(startIndex + 1, endIndex, totalItems, totalPages);
+  if (recordCountInfo) {
+    recordCountInfo.innerHTML = `Showing <strong>${totalItems.toLocaleString()}</strong> of <strong>${rawUsersDataset.length.toLocaleString()}</strong> customers`;
+  }
 }
 
 function bindSwitchListeners() {
@@ -388,7 +383,7 @@ async function applyAccessState(userId, shouldBlock, reason) {
 
   const prevUser = { ...rawUsersDataset[targetIndex] };
   busyUserIds.add(String(userId));
-  renderPaginatedTable();
+  renderUserTable();
 
   const updatePayload = {
     status: shouldBlock ? "suspended" : "active",
@@ -491,21 +486,6 @@ function showToast(message, type = "success") {
   }, 3600);
 }
 
-function updatePaginationUI(start, end, total, totalPages) {
-  if (recordCountInfo) {
-    recordCountInfo.innerHTML = `Showing <strong>${start} - ${end}</strong> of <strong>${total}</strong> customers`;
-  }
-  if (currentPageDisplay) {
-    currentPageDisplay.innerText = `Page ${currentPage} of ${totalPages}`;
-  }
-  if (prevPageBtn) {
-    prevPageBtn.disabled = currentPage <= 1;
-  }
-  if (nextPageBtn) {
-    nextPageBtn.disabled = currentPage >= totalPages;
-  }
-}
-
 function renderLoadingState() {
   if (!userTableBody) {
     return;
@@ -564,6 +544,13 @@ if (adminLoginForm) {
       const { data, error } = await db.auth.signInWithPassword({ email, password });
       if (error) {
         setAuthError(error.message || "Invalid email or password.");
+        return;
+      }
+      const { data: isAdmin, error: adminError } = await db.rpc("is_admin");
+      if (adminError) throw adminError;
+      if (isAdmin !== true) {
+        await db.auth.signOut();
+        setAuthError("You are not an admin.");
         return;
       }
       showAuthenticatedView(data && data.user ? data.user.email : email);
@@ -628,25 +615,6 @@ if (refreshDataBtn) {
         }
       }, 600);
     });
-  });
-}
-
-if (prevPageBtn) {
-  prevPageBtn.addEventListener("click", () => {
-    if (currentPage > 1) {
-      currentPage -= 1;
-      renderPaginatedTable();
-    }
-  });
-}
-
-if (nextPageBtn) {
-  nextPageBtn.addEventListener("click", () => {
-    const totalPages = Math.ceil(filteredUsersDataset.length / itemsPerPage);
-    if (currentPage < totalPages) {
-      currentPage += 1;
-      renderPaginatedTable();
-    }
   });
 }
 

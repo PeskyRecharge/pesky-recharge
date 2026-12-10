@@ -1,12 +1,6 @@
 const supabaseUrl = "https://beyykzogvaemjvecbzkf.supabase.co";
 const supabaseKey = "sb_publishable_JDxS16gwlyg9SxF0T2owYg_KKZqE9Gy";
-const supabaseClient = window.supabase.createClient(supabaseUrl, supabaseKey, {
-  auth: {
-    persistSession: false,
-    autoRefreshToken: false,
-    detectSessionInUrl: false,
-  },
-});
+const supabaseClient = window.peskyAdminClient || window.supabase.createClient(supabaseUrl, supabaseKey);
 
 const emailForm = document.getElementById("emailForm");
 const emailInput = document.getElementById("emailInput");

@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Review admin credit transactions and customer details.">
+  <title>Admin Credit History | PESKY RECHARGE</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/admin-credit-tracker.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <main class="page-shell">
+    <header class="page-header">
+      <div>
+        <p class="eyebrow">PESKY RECHARGE · ADMINISTRATION</p>
+        <h1>Admin Credit History</h1>
+        <p class="page-description">Review credits issued to customers, including amount, operator, and time.</p>
+      </div>
+      <div class="header-actions">
+        <span id="connectionStatus" class="connection-status" role="status">
+          <span class="status-dot"></span>
+          <span>Waiting to sync</span>
+        </span>
+        <button id="refreshButton" class="refresh-button" type="button">
+          <i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i>
+          <span>Refresh</span>
+        </button>
+        <button id="logoutButton" class="logout-button" type="button">
+          <i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i>
+          <span>Sign out</span>
+        </button>
+        <a class="back-link" href="admin.html">
+          <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+          <span>Admin panel</span>
+        </a>
+      </div>
+    </header>
+
+    <section class="summary-grid" aria-label="Credit summary">
+      <article class="summary-card">
+        <span class="summary-icon icon-blue"><i class="fa-solid fa-users" aria-hidden="true"></i></span>
+        <div><p>Total credit transactions</p><strong id="totalTransactions">—</strong></div>
+      </article>
+      <article class="summary-card">
+        <span class="summary-icon icon-green"><i class="fa-solid fa-wallet" aria-hidden="true"></i></span>
+        <div><p>Total amount credited</p><strong id="totalCredited">₦0.00</strong></div>
+      </article>
+      <article class="summary-card">
+        <span class="summary-icon icon-violet"><i class="fa-solid fa-circle-check" aria-hidden="true"></i></span>
+        <div><p>Unique customers credited</p><strong id="uniqueCustomers">—</strong></div>
+      </article>
+    </section>
+
+    <section class="directory-card" aria-labelledby="directoryTitle">
+      <div class="directory-heading">
+        <div>
+          <h2 id="directoryTitle">Credit transactions</h2>
+          <p>Search by user ID, name, email, phone number, or admin email.</p>
+        </div>
+        <label class="search-box" for="searchInput">
+          <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+          <input id="searchInput" type="search" placeholder="Search customers..." autocomplete="off">
+        </label>
+      </div>
+
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Date &amp; time</th>
+              <th scope="col">User ID</th>
+              <th scope="col">Customer</th>
+              <th scope="col">Email</th>
+              <th scope="col">Phone</th>
+              <th scope="col" class="numeric">Amount credited</th>
+              <th scope="col" class="numeric">Balance after</th>
+              <th scope="col">Credited by</th>
+            </tr>
+          </thead>
+          <tbody id="customerRows">
+            <tr><td class="table-state" colspan="8"><i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i> Loading credit transactions...</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <footer class="table-footer">
+        <p id="recordCount">Showing 0 of 0 transactions</p>
+      </footer>
+    </section>
+    <p class="data-note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> Credit history starts after the database migration is applied; earlier credits cannot be reconstructed from current balances.</p>
+  </main>
+  <script src="javascript/admin-guard.js" data-app-script="javascript/admin-credit-tracker.js" data-page-key="admin-credit-tracker.html"></script>
+</body>
+</html>

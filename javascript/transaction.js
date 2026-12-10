@@ -22,11 +22,6 @@ const metricTotalVolume = document.getElementById("metricTotalVolume");
 const metricChargedVolume = document.getElementById("metricChargedVolume");
 const metricTypeSplit = document.getElementById("metricTypeSplit");
 
-// Pagination Elements
-const prevPageBtn = document.getElementById("prevPageBtn");
-const nextPageBtn = document.getElementById("nextPageBtn");
-const currentPageDisplay = document.getElementById("currentPageDisplay");
-
 // Modal Elements
 const txModal = document.getElementById("txModal");
 const closeModalBtn = document.getElementById("closeModalBtn");
@@ -35,8 +30,7 @@ const modalContent = document.getElementById("modalContent");
 // Internal State
 let rawTxDataset = [];
 let filteredTxDataset = [];
-let currentPage = 1;
-const itemsPerPage = 10;
+const transactionFetchBatchSize = 1000;
 
 // =========================================================
 // DATA FETCHING ENGINE
@@ -45,14 +39,25 @@ async function fetchPurchaseTransactions() {
   renderLoadingState();
 
   try {
-    const { data, error } = await db
-      .from("purchase_transactions")
-      .select("*")
-      .order("created_at", { ascending: false });
+    const records = [];
+    let start = 0;
 
-    if (error) throw error;
+    while (true) {
+      const { data, error } = await db
+        .from("purchase_transactions")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(start, start + transactionFetchBatchSize - 1);
 
-    rawTxDataset = data || [];
+      if (error) throw error;
+
+      records.push(...(data || []));
+      if (!data || data.length < transactionFetchBatchSize) break;
+      start += transactionFetchBatchSize;
+    }
+
+    rawTxDataset = records;
     computeMetrics(rawTxDataset);
     applyFiltersAndSort();
   } catch (err) {
@@ -153,16 +158,14 @@ function applyFiltersAndSort() {
     return 0;
   });
 
-  currentPage = 1;
-  renderPaginatedTable();
+  renderTransactionTable();
 }
 
 // =========================================================
 // TABLE RENDER ENGINE
 // =========================================================
-function renderPaginatedTable() {
+function renderTransactionTable() {
   const totalItems = filteredTxDataset.length;
-  const totalPages = Math.ceil(totalItems / itemsPerPage) || 1;
 
   if (totalItems === 0) {
     txTableBody.innerHTML = `
@@ -174,15 +177,11 @@ function renderPaginatedTable() {
           </div>
         </td>
       </tr>`;
-    updatePaginationUI(0, 0, 1, 1);
+    recordCountInfo.innerHTML = `Showing <strong>0</strong> of <strong>${rawTxDataset.length.toLocaleString()}</strong> records`;
     return;
   }
 
-  const startIndex = (currentPage - 1) * itemsPerPage;
-  const endIndex = Math.min(startIndex + itemsPerPage, totalItems);
-  const currentSlice = filteredTxDataset.slice(startIndex, endIndex);
-
-  txTableBody.innerHTML = currentSlice
+  txTableBody.innerHTML = filteredTxDataset
     .map((item) => {
       const pType = (item.purchase_type || "N/A").toLowerCase();
       const network = (item.network || "N/A").toUpperCase();
@@ -264,15 +263,7 @@ function renderPaginatedTable() {
     })
     .join("");
 
-  updatePaginationUI(startIndex + 1, endIndex, totalItems, totalPages);
-}
-
-function updatePaginationUI(start, end, total, totalPages) {
-  recordCountInfo.innerHTML = `Showing <strong>${start} - ${end}</strong> of <strong>${total}</strong> records`;
-  currentPageDisplay.innerText = `Page ${currentPage} of ${totalPages}`;
-
-  prevPageBtn.disabled = currentPage <= 1;
-  nextPageBtn.disabled = currentPage >= totalPages;
+  recordCountInfo.innerHTML = `Showing <strong>${totalItems.toLocaleString()}</strong> of <strong>${rawTxDataset.length.toLocaleString()}</strong> records`;
 }
 
 function renderLoadingState() {
@@ -426,21 +417,6 @@ refreshTxBtn.addEventListener("click", () => {
   fetchPurchaseTransactions().finally(() => {
     setTimeout(() => refreshTxBtn.querySelector("i").classList.remove("fa-spin"), 600);
   });
-});
-
-prevPageBtn.addEventListener("click", () => {
-  if (currentPage > 1) {
-    currentPage--;
-    renderPaginatedTable();
-  }
-});
-
-nextPageBtn.addEventListener("click", () => {
-  const totalPages = Math.ceil(filteredTxDataset.length / itemsPerPage);
-  if (currentPage < totalPages) {
-    currentPage++;
-    renderPaginatedTable();
-  }
 });
 
 document.addEventListener("DOMContentLoaded", fetchPurchaseTransactions);

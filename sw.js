@@ -1,375 +1,117 @@
-const CACHE_NAME = "pesky-v24-login-hero-images";
-
-const ASSETS = [
-  // ==========================================
-  // HOME
-  // ==========================================
-
-  "/",
-  "/index.html",
+const CACHE_NAME = "pesky-app-shell-v25";
+const CORE_ASSETS = [
   "/css/index.css",
-  "/javascript/index.js",
-
-
-  // ==========================================
-  // LOGIN
-  // ==========================================
-
-  "/login.html",
-  "/css/login.css",
-  "/javascript/login.js",
-
-
-  // ==========================================
-  // CREATE ACCOUNT
-  // ==========================================
-
-  "/create-account.html",
-  "/css/create-account.css",
-  "/javascript/create-account.js",
-
-
-  // ==========================================
-  // DEPOSIT
-  // ==========================================
-
-  "/user-deposit.html",
-  "/css/user-deposit.css",
-  "/javascript/user-deposit.js",
-
-
-  // ==========================================
-  // PURCHASE HISTORY
-  // ==========================================
-
-  "/purchase-history.html",
-  "/css/history.css",
-  "/javascript/history.js",
-
-
-  // ==========================================
-  // PURCHASE
-  // ==========================================
-
-  "/purchase.html",
-  "/css/purchase.css",
-  "/javascript/purchase.js",
-
-
-  // ==========================================
-  // DATA
-  // ==========================================
-
-  "/data.html",
-  "/css/data.css",
-  "/javascript/data.js",
-
-
-  // ==========================================
-  // AIRTIME
-  // ==========================================
-
-  "/airtime.html",
-  "/css/airtime.css",
-  "/javascript/airtime.js",
-
-
-  // ==========================================
-  // PROFILE
-  // ==========================================
-
-  "/profile.html",
-  "/css/profile.css",
-  "/javascript/profile.js",
-
-
-  // ==========================================
-  // ABOUT
-  // ==========================================
-
-  "/about.html",
-  "/css/about.css",
-  
-
-
-  // ==========================================
-  // LIVE CHARGE
-  // ==========================================
-
-  "/live-chat.html",
-  "/css/live-chat.css",
-  "/javascript/live-chat.js",
-
-
-  // ==========================================
-  // HELP
-  // ==========================================
-
-  "/help.html",
-  "/css/help.css",
-  
-
-
-  // ==========================================
-  // DASHBOARD
-  // ==========================================
-
-  "/dashboard.html",
-  "/css/dashboard.css",
-  "/css/dashboard-phone-only.css",
-  "/javascript/dashboard.js",
-
-
-  // ==========================================
-  // USER TRANSACTION
-  // ==========================================
-
-  "/user-transaction.html",
-  "/css/user-transaction.css",
-  "/javascript/user-transaction.js",
-
-
-  // ==========================================
-  // NOTIFICATION CENTER
-  // ==========================================
-
-  "/notification-center.html",
-  "/css/notification-center.css",
-  "/javascript/notification-center.js",
-
-
-  // ==========================================
-  // FAQ
-  // ==========================================
-
-  "/faq.html",
-  "/css/faq.css",
-  "/javascript/faq.js",
-
-
-  // ==========================================
-  // CONTACT
-  // ==========================================
-
-  "/contact.html",
-  "/css/contact.css",
-
-
-  // ==========================================
-  // TERMS
-  // ==========================================
-
-  "/terms.html",
-  "/css/terms.css",
-
-
-  // ==========================================
-  // PRIVACY
-  // ==========================================
-
-  "/privacy.html",
-  "/css/privacy.css",
-
-
-  // ==========================================
-  // SHARED JAVASCRIPT
-  // ==========================================
-
-  "/javascript/notifications.js",
-  "/javascript/passkeys.js",
-
-
-  // ==========================================
-  // IMAGES & PWA
-  // ==========================================
-
-  "/img/pesky4.png",
-  "/img/login-image.jpg",
-  "/img/hero1.jpg",
-  "/img/hero2.jpg",
-  "/img/9mobile4.png",
-  "/img/airtel3.png",
-  "/img/App-icon.png",
-  "/img/dashboard.png",
-  "/img/glo2.png",
-  "/img/mtn1.png",
-  "/img/pesky2.png",
-  "/img/peskya.jpg",
-  "/img/peskyb.jpg",
-  "/img/peskyc.jpg",
+  "/manifest.json",
   "/img/peskycc.png",
-  "/img/peskyd.jpg",
-  "/img/peskydd.png",
-  "/manifest.json"
+  "/img/peskydd.jpg",
 ];
 
-
-// ==========================================
-// INSTALL
-// ==========================================
+async function cacheAsset(cache, url) {
+  const response = await fetch(url, { cache: "reload" });
+  if (!response.ok) {
+    throw new Error(`Unable to precache ${url}: ${response.status}`);
+  }
+  await cache.put(url, response);
+}
 
 self.addEventListener("install", (event) => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    const shellResponse = await fetch("/index.html", { cache: "reload" });
+    if (!shellResponse.ok) {
+      throw new Error(`Unable to precache /index.html: ${shellResponse.status}`);
+    }
 
-  event.waitUntil(
+    const shellHtml = await shellResponse.clone().text();
+    await cache.put("/index.html", shellResponse.clone());
+    await cache.put("/", shellResponse.clone());
 
-    caches.open(CACHE_NAME)
-      .then((cache) => {
+    const buildAssets = [...shellHtml.matchAll(/(?:src|href)=["']([^"']+)["']/g)]
+      .map(([, path]) => new URL(path, self.location.origin))
+      .filter((url) => url.origin === self.location.origin && url.pathname.startsWith("/assets/"))
+      .map((url) => url.href);
+    const assets = [...new Set([...CORE_ASSETS, ...buildAssets])];
 
-        console.log(
-          "[Service Worker] Caching static assets..."
-        );
-
-        return Promise.all(
-
-          ASSETS.map((url) => {
-
-            return cache.add(url)
-              .catch((error) => {
-
-                console.error(
-                  `[Service Worker] Failed to cache: ${url}`,
-                  error
-                );
-
-              });
-
-          })
-
-        );
-
-      })
-
-  );
-
-  self.skipWaiting();
+    await Promise.all(assets.map((url) => cacheAsset(cache, url)));
+    await self.skipWaiting();
+  })());
 });
-
-
-// ==========================================
-// ACTIVATE
-// ==========================================
 
 self.addEventListener("activate", (event) => {
-
-  event.waitUntil(
-
-    caches.keys()
-      .then((keys) => {
-
-        return Promise.all(
-
-          keys.map((key) => {
-
-            if (key !== CACHE_NAME) {
-
-              console.log(
-                "[Service Worker] Removing old cache:",
-                key
-              );
-
-              return caches.delete(key);
-
-            }
-
-          })
-
-        );
-
-      })
-
-  );
-
-  self.clients.claim();
+  event.waitUntil((async () => {
+    const cacheNames = await caches.keys();
+    await Promise.all(cacheNames
+      .filter((name) => name.startsWith("pesky-") && name !== CACHE_NAME)
+      .map((name) => caches.delete(name)));
+    await self.clients.claim();
+  })());
 });
-
-
-// ==========================================
-// FETCH
-// ==========================================
 
 self.addEventListener("fetch", (event) => {
-
-  const requestUrl =
-    new URL(event.request.url);
-
-
-  // ========================================
-  // DON'T CACHE POST REQUESTS
-  // ========================================
-
-  if (event.request.method !== "GET") {
-    return;
-  }
-
-
-  // ========================================
-  // DON'T CACHE SUPABASE
-  // ========================================
+  const request = event.request;
+  const url = new URL(request.url);
+  const isAppNavigation = request.mode === "navigate";
+  const isStaticAsset = /\.(?:js|css|png|jpe?g|svg|webp|woff2?|ttf|ico|json)$/i.test(url.pathname);
 
   if (
-    requestUrl.hostname.includes(
-      "supabase.co"
-    )
+    request.method !== "GET" ||
+    url.origin !== self.location.origin ||
+    (!isAppNavigation && !isStaticAsset)
   ) {
     return;
   }
 
+  const cacheKey = isAppNavigation ? url.pathname : request;
+  const cachePromise = caches.open(CACHE_NAME);
 
-  // ========================================
-  // DON'T CACHE PAYSTACK
-  // ========================================
+  if (url.pathname.startsWith("/assets/")) {
+    event.respondWith((async () => {
+      const cache = await cachePromise;
+      const cachedResponse = await cache.match(request, { ignoreVary: true });
+      if (cachedResponse) return cachedResponse;
 
-  if (
-    requestUrl.hostname.includes(
-      "paystack.co"
-    )
-  ) {
+      const networkResponse = await fetch(request);
+      if (networkResponse.ok && networkResponse.type === "basic") {
+        await cache.put(request, networkResponse.clone());
+      }
+      return networkResponse;
+    })());
     return;
   }
 
+  const refreshPromise = cachePromise.then(async (cache) => {
+    const response = await fetch(request);
+    if (response.ok && response.type === "basic") {
+      await cache.put(cacheKey, response.clone());
+    }
+    return response;
+  });
 
-  // ========================================
-  // CACHE FIRST
-  // ========================================
+  event.waitUntil(refreshPromise.then(() => undefined, () => undefined));
+  event.respondWith((async () => {
+    const cache = await cachePromise;
+    const cachedResponse = await cache.match(cacheKey, {
+      ignoreSearch: true,
+      ignoreVary: true,
+    });
+    if (cachedResponse) return cachedResponse;
 
-  const isAppAsset = requestUrl.pathname.endsWith(".html") ||
-    requestUrl.pathname.endsWith(".js") ||
-    requestUrl.pathname.endsWith(".css") ||
-    event.request.mode === "navigate"
+    try {
+      const networkResponse = await refreshPromise;
+      if (networkResponse.ok) return networkResponse;
+    } catch (error) {
+      if (!isAppNavigation) throw error;
+    }
 
-  if (isAppAsset) {
-    event.respondWith(
-      fetch(event.request)
-        .then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200) {
-            const responseClone = networkResponse.clone()
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, responseClone))
-          }
-          return networkResponse
-        })
-        .catch(() => caches.match(event.request).then((cachedResponse) => {
-          if (cachedResponse) return cachedResponse
-          return caches.match("/index.html")
-        }))
-    )
-    return
-  }
+    if (isAppNavigation) {
+      const appShell = await cache.match("/index.html", { ignoreVary: true });
+      if (appShell) return appShell;
+    }
 
+    return Response.error();
+  })());
 });
 
-// ====================================================
-// SERVICE WORKER: Service Worker for Status Bar Notifications
-// ====================================================
-
-self.addEventListener("install", (event) => {
-  self.skipWaiting();
-});
-
-self.addEventListener("activate", (event) => {
-  event.waitUntil(clients.claim());
-});
-
-// Display messages sent through the Web Push service.
 self.addEventListener("push", (event) => {
   let payload = {};
   try {
@@ -386,25 +128,18 @@ self.addEventListener("push", (event) => {
   }));
 });
 
-// When user taps/clicks the notification on phone bar or lock screen
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-
-  // Always route notification taps through the authenticated notification center.
   const targetUrl = new URL("/notification-center.html", self.location.origin).href;
 
   event.waitUntil(
-    clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
-      // Focus existing tab if open
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
       for (const client of clientList) {
         if (client.url.includes("notification-center.html") && "focus" in client) {
           return client.focus();
         }
       }
-      // Otherwise open new window
-      if (clients.openWindow) {
-        return clients.openWindow(targetUrl);
-      }
+      if (self.clients.openWindow) return self.clients.openWindow(targetUrl);
     })
   );
 });

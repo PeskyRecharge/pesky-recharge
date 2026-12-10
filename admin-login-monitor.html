@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Monitor administrator sign-in activity.">
+  <title>Admin Login Monitor | PESKY RECHARGE</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/admin-login-monitor.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <main class="page-shell">
+    <header class="page-header">
+      <div>
+        <p class="eyebrow">PESKY RECHARGE · SECURITY</p>
+        <h1>Admin Login Monitor</h1>
+        <p class="page-description">Review administrator sign-ins and login frequency by time period.</p>
+      </div>
+      <div class="header-actions">
+        <span id="connectionStatus" class="connection-status" role="status" aria-live="polite">
+          <span class="status-dot"></span>
+          <span>Waiting to sync</span>
+        </span>
+        <button id="refreshButton" class="refresh-button" type="button">
+          <i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i>
+          <span>Refresh</span>
+        </button>
+        <button id="logoutButton" class="logout-button" type="button">
+          <i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i>
+          <span>Sign out</span>
+        </button>
+        <a class="back-link" href="admin.html">
+          <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+          <span>Admin panel</span>
+        </a>
+      </div>
+    </header>
+
+    <section class="summary-grid" aria-label="Admin login summary">
+      <article class="summary-card">
+        <span class="summary-icon icon-blue"><i class="fa-solid fa-user-shield" aria-hidden="true"></i></span>
+        <div><p>Admins tracked</p><strong id="adminCount">—</strong></div>
+      </article>
+      <article class="summary-card">
+        <span class="summary-icon icon-green"><i class="fa-solid fa-clock" aria-hidden="true"></i></span>
+        <div><p>Most recent login</p><strong id="latestLogin">—</strong></div>
+      </article>
+      <article class="summary-card">
+        <span class="summary-icon icon-violet"><i class="fa-solid fa-arrow-right-to-bracket" aria-hidden="true"></i></span>
+        <div><p id="periodSummaryLabel">Sign-ins in last 30 days</p><strong id="periodLoginCount">—</strong></div>
+      </article>
+    </section>
+
+    <section class="directory-card" aria-labelledby="directoryTitle">
+      <div class="directory-heading">
+        <div>
+          <h2 id="directoryTitle">Administrator sign-ins</h2>
+          <p>Choose a period to see how often each admin signed in. Open an admin's history for individual sign-in times.</p>
+        </div>
+        <label class="search-box" for="searchInput">
+          <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+          <input id="searchInput" type="search" placeholder="Search by admin email..." autocomplete="off">
+        </label>
+      </div>
+
+      <div class="period-filters" role="group" aria-label="Filter sign-ins by time period">
+        <button class="period-button" type="button" data-period="today" aria-pressed="false">Today</button>
+        <button class="period-button" type="button" data-period="week" aria-pressed="false">This week</button>
+        <button class="period-button" type="button" data-period="month" aria-pressed="false">This month</button>
+        <button class="period-button active" type="button" data-period="last_30_days" aria-pressed="true">Last 30 days</button>
+        <button class="period-button" type="button" data-period="all_time" aria-pressed="false">All time</button>
+      </div>
+
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Admin email</th>
+              <th scope="col">Last login</th>
+              <th id="periodColumnHeading" scope="col" class="numeric">Logins · Last 30 days</th>
+              <th scope="col" class="numeric">Total recorded</th>
+              <th scope="col">History</th>
+            </tr>
+          </thead>
+          <tbody id="adminRows">
+            <tr><td class="table-state" colspan="5"><i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i> Loading admin login activity...</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <footer class="table-footer">
+        <p id="recordCount">Showing 0 of 0 admins</p>
+      </footer>
+    </section>
+    <p class="data-note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> The login-history migration carries forward each admin's latest known sign-in. Individual events before that migration cannot be recovered.</p>
+  </main>
+
+  <dialog id="historyDialog" class="history-dialog" aria-labelledby="historyTitle">
+    <div class="history-heading">
+      <div>
+        <p class="eyebrow">ADMIN SIGN-IN HISTORY</p>
+        <h2 id="historyTitle">Login history</h2>
+        <p id="historyDescription" class="history-description"></p>
+      </div>
+      <button id="closeHistoryButton" class="close-history-button" type="button" aria-label="Close login history">
+        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+      </button>
+    </div>
+    <div class="history-table-scroll">
+      <table>
+        <thead><tr><th scope="col">Login date &amp; time (local)</th></tr></thead>
+        <tbody id="historyRows">
+          <tr><td class="table-state">Select an admin to see login history.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <footer class="history-footer">
+      <p id="historyRecordCount">Showing 0 sign-ins</p>
+      <button id="loadMoreHistoryButton" class="load-more-button" type="button" hidden>Load earlier sign-ins</button>
+    </footer>
+  </dialog>
+  <script src="javascript/admin-guard.js" data-app-script="javascript/admin-login-monitor.js" data-page-key="admin-login-monitor.html"></script>
+</body>
+</html>

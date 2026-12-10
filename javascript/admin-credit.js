@@ -1,7 +1,7 @@
 // Supabase setup
 const supabaseUrl = "https://beyykzogvaemjvecbzkf.supabase.co";
 const supabaseKey = "sb_publishable_JDxS16gwlyg9SxF0T2owYg_KKZqE9Gy";
-const supabaseClient = supabase.createClient(supabaseUrl, supabaseKey);
+const supabaseClient = window.peskyAdminClient || supabase.createClient(supabaseUrl, supabaseKey);
 
 const loginForm = document.getElementById("loginForm");
 const loginStatus = document.getElementById("loginStatus");
@@ -28,23 +28,37 @@ loginForm.addEventListener("submit", async (e) => {
   loginStatus.textContent = "Signing in...";
   loginStatus.style.color = "#555";
 
-  const { data, error } = await supabaseClient.auth.signInWithPassword({
-    email,
-    password
-  });
+  try {
+    const { data, error } = await supabaseClient.auth.signInWithPassword({
+      email,
+      password
+    });
 
-  if (error) {
-    loginStatus.textContent = "Login failed: " + error.message;
+    if (error) throw error;
+
+    const { data: isAdmin, error: adminError } = await supabaseClient.rpc("is_admin");
+    if (adminError) throw adminError;
+    if (isAdmin !== true) {
+      await supabaseClient.auth.signOut();
+      throw new Error("You are not an admin.");
+    }
+
+    loginStatus.textContent = "Login successful!";
+    loginStatus.style.color = "#0d6b57";
+
+    const redirect = new URLSearchParams(window.location.search).get("redirect");
+    if (redirect === "admin-credit-tracker.html") {
+      window.location.replace(redirect);
+      return;
+    }
+
+    loginSection.hidden = true;
+    creditPanel.hidden = false;
+  } catch (error) {
+    console.error("Admin credit sign-in failed:", error);
+    loginStatus.textContent = `Login failed: ${error.message || "Unable to verify admin access."}`;
     loginStatus.style.color = "red";
-    return;
   }
-
-  loginStatus.textContent = "Login successful!";
-  loginStatus.style.color = "#0d6b57";
-
-  // Show credit panel, hide login
-  loginSection.hidden = true;
-  creditPanel.hidden = false;
 });
 
 // Lookup user by 7-character user_id
@@ -107,56 +121,65 @@ creditForm.addEventListener("submit", async (e) => {
     return;
   }
 
-  if (isNaN(amount) || amount <= 0) {
+  if (!Number.isFinite(amount) || amount <= 0) {
     statusMessage.textContent = "Please enter a valid amount greater than 0.";
     statusMessage.style.color = "red";
     return;
   }
 
+  const submitButton = creditForm.querySelector('button[type="submit"]');
+  submitButton.disabled = true;
   statusMessage.textContent = "Processing transaction...";
   statusMessage.style.color = "#555";
 
-  // 1. Fetch current balance for the target user_id
-  const { data: user, error: fetchError } = await supabaseClient
-    .from("customers")
-    .select("balance")
-    .eq("user_id", currentUserId)
-    .maybeSingle();
+  try {
+    const { data, error } = await supabaseClient.rpc("admin_credit_customer", {
+      p_user_id: currentUserId,
+      p_amount: amount,
+    });
 
-  if (fetchError || !user) {
-    statusMessage.textContent = "Error fetching account balance.";
+    async function restoreAdminCreditSession() {
+      try {
+        const { data, error } = await supabaseClient.auth.getSession();
+        if (error) throw error;
+
+        if (data.session) {
+          const { data: isAdmin, error: adminError } = await supabaseClient.rpc("is_admin");
+          if (adminError) throw adminError;
+          if (isAdmin !== true) {
+            await supabaseClient.auth.signOut();
+            loginStatus.textContent = "You are not an admin.";
+            loginStatus.style.color = "red";
+            return;
+          }
+
+          loginSection.hidden = true;
+          creditPanel.hidden = false;
+        }
+      } catch (error) {
+        console.error("Unable to restore admin credit session:", error);
+        loginStatus.textContent = `Unable to verify admin access: ${error.message || "Please try again."}`;
+        loginStatus.style.color = "red";
+      }
+    }
+
+    restoreAdminCreditSession();
+
+    if (error) throw error;
+    if (!data || typeof data.balance_after === "undefined") {
+      throw new Error("Credit was not confirmed by the server.");
+    }
+
+    const newBalance = Number(data.balance_after);
+    detailBalance.textContent = newBalance.toFixed(2);
+    statusMessage.textContent = `Successfully credited ₦${amount.toFixed(2)}. New balance: ₦${newBalance.toFixed(2)}`;
+    statusMessage.style.color = "#0d6b57";
+    amountInput.value = "";
+  } catch (error) {
+    console.error("Credit transaction failed:", error);
+    statusMessage.textContent = `Credit failed: ${error.message || "Unable to complete transaction."}`;
     statusMessage.style.color = "red";
-    console.error("Fetch Balance Error:", fetchError);
-    return;
+  } finally {
+    submitButton.disabled = false;
   }
-
-  const currentBalance = parseFloat(user.balance || 0);
-  const newBalance = currentBalance + amount;
-
-  // 2. Update balance and select updated rows to verify Supabase write
-  const { data: updatedRows, error: updateError } = await supabaseClient
-    .from("customers")
-    .update({ balance: newBalance })
-    .eq("user_id", currentUserId)
-    .select(); // Returns updated array from Supabase
-
-  if (updateError) {
-    statusMessage.textContent = "Error updating balance: " + updateError.message;
-    statusMessage.style.color = "red";
-    console.error("Update Balance Error:", updateError);
-    return;
-  }
-
-  // Check if RLS blocked the update or user was not matched
-  if (!updatedRows || updatedRows.length === 0) {
-    statusMessage.textContent = "Update failed. Check Row Level Security (RLS) policies in Supabase.";
-    statusMessage.style.color = "red";
-    return;
-  }
-
-  // 3. Render success state
-  detailBalance.textContent = newBalance.toFixed(2);
-  statusMessage.textContent = `Successfully credited ₦${amount.toFixed(2)}. New balance: ₦${newBalance.toFixed(2)}`;
-  statusMessage.style.color = "#0d6b57";
-  amountInput.value = "";
 });

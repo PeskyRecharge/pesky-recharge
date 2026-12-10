@@ -497,7 +497,7 @@ body {
   color: #fcd34d;
 }
 
-.pagination-bar {
+.list-footer {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
@@ -507,17 +507,6 @@ body {
 }
 
 .record-count {
-  font-size: 0.82rem;
-  color: var(--text-secondary);
-}
-
-.pagination-controls {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.page-indicator {
   font-size: 0.82rem;
   color: var(--text-secondary);
 }

@@ -365,3 +365,147 @@ body.admin-body {
 .welcome-banner p {
   color: var(--text-muted);
 }
+
+.dashboard-notice {
+  margin-top: 16px;
+  padding: 12px 14px;
+  border: 1px solid rgba(239, 68, 68, 0.4);
+  border-radius: 8px;
+  background: rgba(239, 68, 68, 0.1);
+  color: #fecaca !important;
+}
+
+.access-card {
+  width: min(920px, 100%);
+  margin: 0 auto;
+  padding: 28px;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  background: var(--bg-card);
+}
+
+.access-card h2 {
+  margin: 18px 0 8px;
+  font-size: 1.4rem;
+}
+
+.access-description {
+  margin-bottom: 24px;
+  color: var(--text-muted);
+  line-height: 1.6;
+}
+
+.access-back-button,
+.access-secondary-button,
+.access-save-button {
+  border: 1px solid var(--border-color);
+  border-radius: 7px;
+  padding: 10px 14px;
+  color: var(--text-main);
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.access-back-button,
+.access-secondary-button {
+  background: var(--bg-input);
+}
+
+.access-back-button:hover,
+.access-secondary-button:hover {
+  border-color: var(--accent-blue);
+}
+
+.access-email-row {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 22px;
+}
+
+.access-email-row label,
+.access-page-options legend {
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.access-email-controls {
+  display: flex;
+  gap: 10px;
+}
+
+.access-email-controls input {
+  flex: 1;
+  min-width: 0;
+  padding: 11px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 7px;
+  background: var(--bg-input);
+  color: var(--text-main);
+}
+
+.access-page-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 18px;
+  border: 1px solid var(--border-color);
+  border-radius: 9px;
+}
+
+.access-page-options legend {
+  padding: 0 8px;
+}
+
+.access-page-option {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--text-muted);
+  font-size: 0.86rem;
+}
+
+.access-page-option input {
+  accent-color: var(--accent-blue);
+}
+
+.access-status {
+  min-height: 22px;
+  margin: 14px 0 10px;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.access-status.is-error {
+  color: #fca5a5;
+}
+
+.access-status.is-success {
+  color: #6ee7b7;
+}
+
+.access-save-button {
+  border-color: var(--accent-blue);
+  background: var(--accent-blue);
+}
+
+.access-save-button:hover:not(:disabled) {
+  background: var(--accent-blue-hover);
+}
+
+.access-save-button:disabled,
+.access-secondary-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+@media (max-width: 560px) {
+  .access-card {
+    padding: 20px;
+  }
+
+  .access-email-controls {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}
